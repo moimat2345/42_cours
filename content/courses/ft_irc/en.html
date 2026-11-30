@@ -1,0 +1,481 @@
+<header class="hero">
+  <span class="kicker"><span class="dot"></span>Networking · ft_irc</span>
+  <h1 class="title">ft_irc, <span class="g">an IRC server in C++98</span></h1>
+  <p class="lead">Understand <b>sockets</b>, the <b>single <code class="inline">poll()</code> loop</b>, input and output <b>buffers</b> and the <b>IRC protocol</b> so you can write a server that handles several clients without ever blocking.</p>
+  <p class="subj">subject: ft_irc (Internet Relay Chat) · version 11.0 · ./ircserv &lt;port&gt; &lt;password&gt; · c++ -Wall -Wextra -Werror -std=c++98 · a single poll()</p>
+</header>
+
+<div class="wrap">
+
+  <section id="overview">
+    <div class="sec-head reveal"><span class="sec-num">01</span><h2>The project in <span class="accent">short</span></h2></div>
+    <p class="body">IRC (Internet Relay Chat) is a <b>text</b> messaging protocol. A <b>client</b> (irssi, WeeChat, HexChat…) connects to a <b>server</b> over TCP, then sends lines such as <code class="inline">JOIN #42</code> or <code class="inline">PRIVMSG bob :hello</code>. Messages go to one person or to a <b>channel</b> (<code class="inline">#name</code>) whose members all receive whatever one member writes (p. 2).</p>
+    <p class="body">In ft_irc, you write <b>the server</b>: the <code class="inline">ircserv</code> executable. No client to write, no server-to-server communication (p. 6): you test with a real IRC client. The subject lets you <b>choose your reference client</b>, which will be used during the defense (p. 8). The project is often done in a team: the README format allows several logins (p. 10).</p>
+    <div class="duo">
+      <div class="card">
+        <span class="ic">🎯</span><h3>What you build</h3>
+        <ul>
+          <li><span class="m">🔌</span><span>A TCP server that listens on a port and requires a password.</span></li>
+          <li><span class="m">👥</span><span>Several clients at once, with <b>a single <code class="inline">poll()</code></b> and non-blocking sockets.</span></li>
+          <li><span class="m">💬</span><span>Authentication, nicknames, channels, private messages, operator commands and channel modes.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="ic">🧠</span><h3>What you learn</h3>
+        <ul>
+          <li><span class="m">🌐</span><span>TCP sockets: <code class="inline">socket</code>, <code class="inline">bind</code>, <code class="inline">listen</code>, <code class="inline">accept</code>, <code class="inline">recv</code>, <code class="inline">send</code>.</span></li>
+          <li><span class="m">🔁</span><span>Multiplexing: watching many descriptors without threads or <code class="inline">fork</code>.</span></li>
+          <li><span class="m">📜</span><span>A text protocol: splitting lines, answering with numeric codes.</span></li>
+          <li><span class="m">🗂️</span><span>Per-client state (buffers, nickname, channels) that must stay consistent when people leave.</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="body">What does a session look like? With <code class="inline">nc</code> (see section 05 for the line-ending setting), a client typed by hand gives this:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">a session seen from the client (example)</span></div>
+<pre><span class="cm">&gt; what the client sends     &lt; what the server answers</span>
+&gt; PASS pass42
+&gt; NICK alice
+&gt; USER alice 0 * :Alice
+&lt; :ircserv 001 alice :Welcome to the Internet Relay Network alice!alice@127.0.0.1
+&gt; JOIN #42
+&lt; :alice!alice@127.0.0.1 JOIN #42
+&lt; :ircserv 353 alice = #42 :@alice
+&lt; :ircserv 366 alice #42 :End of NAMES list</pre>
+    </div>
+    <div class="callout"><span class="bulb">📖</span><p>The numbers in parentheses, like <b>(p. 8)</b>, are the <b>printed</b> page numbers at the bottom of the subject pages (version 11.0). The PDF counts the cover page: <b>PDF page = printed page + 1</b>. Keep the subject open: this course explains it, it does not replace it. For the protocol, the references are RFC 1459, RFC 2812 and the modern docs at <a href="https://modern.ircdocs.horse" target="_blank" rel="noopener">modern.ircdocs.horse</a>.</p></div>
+  </section>
+
+  <section id="map">
+    <div class="sec-head reveal"><span class="sec-num">02</span><h2>The project <span class="accent">map</span></h2></div>
+    <div class="map">
+      <div class="map-item"><span class="ex">Prog</span><div><h4>./ircserv &lt;port&gt; &lt;password&gt;</h4><p>Program name <code class="inline">ircserv</code>. Files to submit: <code class="inline">Makefile</code>, <code class="inline">*.{h, hpp}</code>, <code class="inline">*.cpp</code>, <code class="inline">*.tpp</code>, <code class="inline">*.ipp</code> and an optional configuration file. The port is where the server listens; the password is required from every client (p. 6).</p></div></div>
+      <div class="map-item"><span class="ex">Rules</span><div><h4>General rules</h4><p>Never crash or quit unexpectedly, <b>even when running out of memory</b>: otherwise the grade is 0. Makefile with <code class="inline">$(NAME)</code>, <code class="inline">all</code>, <code class="inline">clean</code>, <code class="inline">fclean</code>, <code class="inline">re</code>, no unnecessary relinking. <code class="inline">c++ -Wall -Wextra -Werror</code>, C++98 code that must still compile with <code class="inline">-std=c++98</code>. Prefer the C++ versions (<code class="inline">&lt;cstring&gt;</code> over <code class="inline">&lt;string.h&gt;</code>). No external library, Boost included (p. 3).</p></div></div>
+      <div class="map-item"><span class="ex">Functions</span><div><h4>Allowed external functions</h4><p>Everything in C++98, plus: <code class="inline">socket</code>, <code class="inline">close</code>, <code class="inline">setsockopt</code>, <code class="inline">getsockname</code>, <code class="inline">getprotobyname</code>, <code class="inline">gethostbyname</code>, <code class="inline">getaddrinfo</code>, <code class="inline">freeaddrinfo</code>, <code class="inline">bind</code>, <code class="inline">connect</code>, <code class="inline">listen</code>, <code class="inline">accept</code>, <code class="inline">htons</code>, <code class="inline">htonl</code>, <code class="inline">ntohs</code>, <code class="inline">ntohl</code>, <code class="inline">inet_addr</code>, <code class="inline">inet_ntoa</code>, <code class="inline">inet_ntop</code>, <code class="inline">send</code>, <code class="inline">recv</code>, <code class="inline">signal</code>, <code class="inline">sigaction</code>, <code class="inline">sigemptyset</code>, <code class="inline">sigfillset</code>, <code class="inline">sigaddset</code>, <code class="inline">sigdelset</code>, <code class="inline">sigismember</code>, <code class="inline">lseek</code>, <code class="inline">fstat</code>, <code class="inline">fcntl</code>, <code class="inline">poll</code> “or equivalent” (p. 6). Note: <code class="inline">read</code>/<code class="inline">write</code> and <code class="inline">fork</code> are not in the list.</p></div></div>
+      <div class="map-item"><span class="ex">I/O</span><div><h4>Non-blocking, a single poll()</h4><p>The server handles several clients at once without hanging. <code class="inline">fork</code> is prohibited, all I/O is <b>non-blocking</b>. A <b>single</b> <code class="inline">poll()</code> (or <code class="inline">select()</code>, <code class="inline">kqueue()</code>, <code class="inline">epoll()</code>) does everything: reading, writing, and also listening for new connections (p. 7 and 8).</p></div></div>
+      <div class="map-item"><span class="ex">Grade 0</span><div><h4>The two traps worth 0</h4><p>Calling <code class="inline">recv</code>/<code class="inline">read</code> or <code class="inline">send</code>/<code class="inline">write</code> on a descriptor <b>without going through poll()</b>: grade 0, even though it would not block (p. 8). And relying on <code class="inline">errno</code> after a <code class="inline">recv</code>/<code class="inline">send</code> to decide what to do next (for instance reading again after <code class="inline">EAGAIN</code>): grade 0 too (p. 8).</p></div></div>
+      <div class="map-item"><span class="ex">Client</span><div><h4>A reference client</h4><p>You pick one; it will be used during the evaluation and must connect to your server without errors. Using it must feel similar to using any official IRC server. Communication goes over TCP/IP, v4 or v6 (p. 8; repeated on p. 12).</p></div></div>
+      <div class="map-item"><span class="ex">Features</span><div><h4>The minimum features</h4><p>Authenticate, set a nickname and a username, join a channel, send and receive private messages. Every message sent to a channel is forwarded to <b>every other</b> member. There are operators and regular users (p. 8).</p></div></div>
+      <div class="map-item"><span class="ex">Operator</span><div><h4>KICK, INVITE, TOPIC, MODE</h4><p>Commands specific to channel operators: <code class="inline">KICK</code> (eject), <code class="inline">INVITE</code> (p. 8), <code class="inline">TOPIC</code> (change or view the topic) and <code class="inline">MODE</code> with <code class="inline">i</code> (invite-only), <code class="inline">t</code> (TOPIC restricted to operators), <code class="inline">k</code> (channel key), <code class="inline">o</code> (give/take operator privilege), <code class="inline">l</code> (user limit) (p. 9).</p></div></div>
+      <div class="map-item"><span class="ex">macOS</span><div><h4>fcntl: one form only</h4><p>On macOS you may use <code class="inline">fcntl</code>, but <b>only</b> as <code class="inline">fcntl(fd, F_SETFL, O_NONBLOCK);</code>. Any other flag is forbidden (p. 9).</p></div></div>
+      <div class="map-item"><span class="ex">Test</span><div><h4>Partial data</h4><p>The subject asks you to verify every possible error (partial data, low bandwidth…) and gives a test with <code class="inline">nc -C 127.0.0.1 6667</code> and Ctrl+D to send <code class="inline">com</code>, <code class="inline">man</code>, then <code class="inline">d\n</code>: you must <b>rebuild</b> the command (p. 9).</p></div></div>
+      <div class="map-item"><span class="ex">README</span><div><h4>README.md in English</h4><p>At the root of the repository. First line in italics: <i>This project has been created as part of the 42 curriculum by &lt;login1&gt;[, &lt;login2&gt;[, …]]</i>. “Description”, “Instructions” and “Resources” sections (classic references <b>and</b> how AI was used, for which tasks) (p. 10). The subject also frames AI use (p. 4 and 5).</p></div></div>
+      <div class="map-item" style="border-style:dashed"><span class="ex" style="background:var(--amber)">Bonus</span><div><h4>File transfer, a bot</h4><p>Only graded if the mandatory part is <b>PERFECT</b>: fully done and working without malfunction (p. 11).</p></div></div>
+      <div class="map-item" style="border-style:dashed"><span class="ex" style="background:var(--amber)">Defense</span><div><h4>A small modification</h4><p>During the evaluation you may be asked for a quick change (a minor behavior change, a few lines to write or rewrite, an easy-to-add feature) to check that you understand your code (p. 12).</p></div></div>
+    </div>
+
+    <p class="body" style="margin-top:22px">The subject's requirements in one place:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Requirement</th><th>Consequence</th><th>Page</th></tr></thead>
+        <tbody>
+          <tr><td>never crash, even without memory</td><td>handle every call's return value, <code class="inline">try</code>/<code class="inline">catch</code> around the server</td><td>p. 3</td></tr>
+          <tr><td>C++98, <code class="inline">-Wall -Wextra -Werror</code>, <code class="inline">-std=c++98</code></td><td>no <code class="inline">std::to_string</code>, <code class="inline">nullptr</code>, <code class="inline">auto</code>…</td><td>p. 3</td></tr>
+          <tr><td>no client, no server-to-server</td><td>a single server, no <code class="inline">connect</code> to write</td><td>p. 6</td></tr>
+          <tr><td>several clients without hanging</td><td>non-blocking sockets + multiplexing</td><td>p. 8</td></tr>
+          <tr><td>a single <code class="inline">poll()</code> for everything</td><td>one loop: listening, reading, writing</td><td>p. 8</td></tr>
+          <tr><td><code class="inline">recv</code>/<code class="inline">send</code> without <code class="inline">poll()</code> = 0</td><td>only when <code class="inline">revents</code> allows it</td><td>p. 8</td></tr>
+          <tr><td>deciding from <code class="inline">errno</code> after <code class="inline">recv</code>/<code class="inline">send</code> = 0</td><td>look at the return value, never <code class="inline">EAGAIN</code></td><td>p. 8</td></tr>
+          <tr><td>reference client</td><td>test with it all along the project</td><td>p. 8, 12</td></tr>
+          <tr><td>authentication, nickname, username, join, private messages</td><td><code class="inline">PASS</code>, <code class="inline">NICK</code>, <code class="inline">USER</code>, <code class="inline">JOIN</code>, <code class="inline">PRIVMSG</code></td><td>p. 8</td></tr>
+          <tr><td>channel message forwarded to the other members</td><td>broadcast to everyone except the sender</td><td>p. 8</td></tr>
+          <tr><td><code class="inline">KICK</code>, <code class="inline">INVITE</code></td><td>operator commands</td><td>p. 8</td></tr>
+          <tr><td><code class="inline">TOPIC</code>, <code class="inline">MODE</code> (<code class="inline">i t k o l</code>)</td><td>presented as operator commands; in practice, <b>viewing</b> the topic is allowed to everyone (advice)</td><td>p. 9</td></tr>
+          <tr><td><code class="inline">fcntl(fd, F_SETFL, O_NONBLOCK)</code> only</td><td>no other flag</td><td>p. 9</td></tr>
+          <tr><td><code class="inline">nc -C</code> test with Ctrl+D</td><td>one input buffer per client</td><td>p. 9</td></tr>
+          <tr><td>README.md in English, AI described</td><td>three sections at least</td><td>p. 10</td></tr>
+          <tr><td>bonus if the mandatory part is perfect</td><td>file transfer, bot</td><td>p. 11</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="sockets">
+    <div class="sec-head reveal"><span class="sec-num">03</span><h2>Sockets: listening and <span class="accent">accepting</span></h2></div>
+    <p class="body">A TCP server starts with a <b>listening socket</b>: a descriptor that is not used to talk, only to see new clients arrive. Every accepted client gets <b>its own descriptor</b>. The order of the calls is always the same:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">the order of the calls (skeleton: check each return value)</span></div>
+<pre><span class="ty">int</span> fd = <span class="fn">socket</span>(AF_INET, SOCK_STREAM, <span class="nm">0</span>);              <span class="cm">// TCP over IPv4</span>
+<span class="ty">int</span> yes = <span class="nm">1</span>;
+<span class="fn">setsockopt</span>(fd, SOL_SOCKET, SO_REUSEADDR, &amp;yes, <span class="k">sizeof</span>(yes));
+<span class="fn">fcntl</span>(fd, F_SETFL, O_NONBLOCK);                       <span class="cm">// the only form allowed (p. 9)</span>
+
+<span class="ty">struct</span> sockaddr_in addr;                              <span class="cm">// zero it first</span>
+addr.sin_family      = AF_INET;
+addr.sin_addr.s_addr = <span class="fn">htonl</span>(INADDR_ANY);
+addr.sin_port        = <span class="fn">htons</span>(port);                  <span class="cm">// network byte order</span>
+<span class="fn">bind</span>(fd, <span class="k">reinterpret_cast</span>&lt;<span class="ty">struct</span> sockaddr *&gt;(&amp;addr), <span class="k">sizeof</span>(addr));
+<span class="fn">listen</span>(fd, SOMAXCONN);
+
+<span class="cm">// later, when poll() reports POLLIN on this socket:</span>
+<span class="ty">int</span> client = <span class="fn">accept</span>(fd, <span class="cm">/* &amp;peer, &amp;len */</span>);           <span class="cm">// a NEW descriptor</span>
+<span class="fn">fcntl</span>(client, F_SETFL, O_NONBLOCK);                   <span class="cm">// do it on every client</span></pre>
+    </div>
+    <div class="map">
+      <div class="map-item"><span class="ex">socket</span><div><h4><code class="inline">socket(AF_INET, SOCK_STREAM, 0)</code></h4><p><code class="inline">AF_INET</code> for IPv4, <code class="inline">SOCK_STREAM</code> for TCP: a reliable, ordered <b>byte stream</b> (see section 05). The subject accepts IPv4 or IPv6 (p. 8).</p></div></div>
+      <div class="map-item"><span class="ex">REUSEADDR</span><div><h4><code class="inline">setsockopt(SO_REUSEADDR)</code></h4><p>Without it, restarting the server right after stopping it can fail with “Address already in use”: connections the server closed stay for a while in the <code class="inline">TIME_WAIT</code> state and keep the port. Observed on macOS in a test program: <code class="inline">bind</code> fails without the option and succeeds with it. Do it <b>before</b> <code class="inline">bind</code>.</p></div></div>
+      <div class="map-item"><span class="ex">bind</span><div><h4><code class="inline">bind</code>, <code class="inline">sockaddr_in</code>, <code class="inline">htons</code></h4><p>You attach the socket to an address and a port. The port is converted with <code class="inline">htons</code> (network byte order), the “all interfaces” address is <code class="inline">htonl(INADDR_ANY)</code>. Zero the structure before filling it. Check that the port argument is a number in the right range: a silly argument must not crash the program (p. 3).</p></div></div>
+      <div class="map-item"><span class="ex">listen</span><div><h4><code class="inline">listen(fd, backlog)</code></h4><p>The socket starts listening. The second argument is the size of the queue of connections not yet accepted. <code class="inline">SOMAXCONN</code> is a common value; the exact value does not matter for the subject.</p></div></div>
+      <div class="map-item"><span class="ex">fcntl</span><div><h4>Non-blocking</h4><p><code class="inline">fcntl(fd, F_SETFL, O_NONBLOCK)</code>: <code class="inline">recv</code> and <code class="inline">send</code> return immediately instead of waiting. This is the only form allowed (p. 9). So you cannot “check” the flag with <code class="inline">F_GETFL</code> in your submission.</p></div></div>
+      <div class="map-item"><span class="ex">accept</span><div><h4><code class="inline">accept</code>: a new fd</h4><p><code class="inline">accept</code> returns a <b>new</b> descriptor, the client's. Make it non-blocking <b>every time</b>. Observed with <code class="inline">F_GETFL</code> in a test program (never in the submission): on macOS the accepted fd <b>inherits</b> <code class="inline">O_NONBLOCK</code> from the listening socket. According to the Linux <code class="inline">accept(2)</code> manual page (not verified here), it does <b>not</b> there. Either way, calling <code class="inline">fcntl</code> on every accepted fd is harmless and makes your code correct everywhere.</p></div></div>
+      <div class="map-item"><span class="ex">host</span><div><h4><code class="inline">inet_ntoa</code></h4><p>The client's address comes out of the structure filled by <code class="inline">accept</code>: <code class="inline">inet_ntoa(peer.sin_addr)</code> gives “127.0.0.1”. You will need it for the <code class="inline">nick!user@host</code> prefix of messages (section 06). <code class="inline">inet_ntoa</code> is in the allowed list (p. 6).</p></div></div>
+    </div>
+    <div class="callout"><span class="bulb">💡</span><p>To test without an IRC client, <code class="inline">nc 127.0.0.1 6667</code> is enough to open a TCP connection and type lines by hand.</p></div>
+  </section>
+
+  <section id="poll">
+    <div class="sec-head reveal"><span class="sec-num">04</span><h2>The <span class="accent">poll()</span> loop</h2></div>
+    <p class="body">With non-blocking sockets, you still do not know <b>when</b> to read or write. <code class="inline">poll()</code> tells you: you give it an array of <code class="inline">struct pollfd</code>, it sleeps until a descriptor is ready, then fills in what happened for each one.</p>
+    <div class="map">
+      <div class="map-item"><span class="ex">fd</span><div><h4><code class="inline">int fd</code></h4><p>The watched descriptor. Convention in this course: entry <b>0</b> of the vector is the listening socket, the following ones are clients.</p></div></div>
+      <div class="map-item"><span class="ex">events</span><div><h4><code class="inline">short events</code></h4><p>What <b>you</b> ask for: <code class="inline">POLLIN</code> (there is something to read, or a connection to accept) and <code class="inline">POLLOUT</code> (you can write without waiting).</p></div></div>
+      <div class="map-item"><span class="ex">revents</span><div><h4><code class="inline">short revents</code></h4><p>What <b>poll()</b> reports. It can contain <code class="inline">POLLIN</code> and <code class="inline">POLLOUT</code>, and always, even if you did not ask, <code class="inline">POLLHUP</code> (the peer hung up), <code class="inline">POLLERR</code> (error) and <code class="inline">POLLNVAL</code> (invalid descriptor). Test with <code class="inline">&amp;</code>, not <code class="inline">==</code>.</p></div></div>
+    </div>
+    <p class="body">Here is the shape of the loop. Nothing is read or written anywhere but in this walk: this is what the subject requires (p. 8).</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">the shape of the loop (pseudo-code)</span></div>
+<pre>std::vector&lt;<span class="ty">struct</span> pollfd&gt; fds;                <span class="cm">// fds[0]: the listening socket</span>
+
+<span class="k">while</span> (running)
+{
+	<span class="cm">// 1. events: POLLIN for all; POLLOUT only if this client has pending output</span>
+	<span class="fn">poll</span>(&amp;fds[<span class="nm">0</span>], fds.<span class="fn">size</span>(), -<span class="nm">1</span>);         <span class="cm">// the ONLY poll() of the program</span>
+	<span class="k">for</span> (size_t i = <span class="nm">0</span>; i &lt; fds.<span class="fn">size</span>(); ++i)
+	{
+		<span class="k">if</span> (fds[i].revents &amp; POLLIN)  { <span class="cm">/* listener: accept; client: ONE recv */</span> }
+		<span class="k">if</span> (fds[i].revents &amp; POLLOUT) { <span class="cm">/* ONE send */</span> }
+		<span class="cm">/* client to remove? NOTE it here, do not touch fds */</span>
+	}
+	<span class="cm">// 2. ONLY here: close() and remove the noted clients</span>
+}</pre>
+    </div>
+    <div class="demo" data-demo="ft_irc-poll-loop">
+      <div class="demo-static">
+        <p class="body"><b>Demo (requires JavaScript):</b> a <code class="inline">pollfd</code> table (fd, events, revents), a server whose listening socket is fd 3, buttons that trigger events (connection, line received, reply to send, disconnection) and a “poll() turn” button that walks the vector and logs every action. A switch enables the “erase during the loop” bug.</p>
+        <p class="body">Cases to replay without JavaScript: two connections give fds 4 and 5, added with <code class="inline">POLLIN</code>. fd 4 sends <code class="inline">NICK a\r\n</code>: one <code class="inline">recv</code> on 4, a reply queued, <code class="inline">POLLOUT</code> enabled; next turn, one <code class="inline">send</code> on 4, buffer empty, <code class="inline">POLLOUT</code> removed. fds 4 and 5 disconnect in the same turn: without the bug both are removed after the loop; with the bug, erasing 4 shifts 5, which is not handled in this turn. A new connection after 4 was closed gets fd 4 again, inheriting nothing from the old client.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"One loop turn = one poll() call, then a walk through the pollfd vector.","bugLabel":"Erase during the loop (the bug)","stBugOn":"Bug on: a client that leaves is erased from the vector right away, and the index advances anyway.","stBugOff":"Bug off: clients that leave are marked, then removed after the loop.","eventsTitle":"Events from the outside world","clientLabel":"Client concerned","evConnect":"A client connects","evLine":"The client sends a line","evQueue":"The server has a reply for this client","evHup":"The client disconnects","turn":"poll() turn","restart":"Start over","vecTitle":"The pollfd vector","vecCaption":"revents: what poll() would return if it were called now.","hIdx":"index","hFd":"fd","hEvents":"events","hRevents":"revents","hOut":"replies queued","hLines":"lines received","hState":"state","pending":"Connections waiting in the listen queue: {n}","logTitle":"Turn log","logEmpty":"Nothing yet. Add an event, then run a turn.","hint":"Pick an event, then run “poll() turn”.","stFull":"There are already enough pending events: run a turn.","stConnect":"A client is knocking: {n} waiting. poll() will report it as POLLIN on the listening socket.","stNoClient":"No client to apply this event to: connect one, then run a turn.","stLine":"Client fd {fd} sent a line: poll() will report it as POLLIN.","stQueue":"A reply is queued for fd {fd}: POLLOUT is now set in events.","stHup":"Client fd {fd} disconnected: the next recv() will return 0.","stNothing":"Nothing is ready: with a timeout of -1, poll() would block here. Add an event.","stTurn":"Turn {n} done: read the log below.","noClient":"(no client)","clientOpt":"fd {fd}","sListen":"listening","sHup":"peer closed","sOpen":"open","turnHead":"poll() turn {n}","pollRet":"poll() returns {n}. We walk the vector (size: {size}), with a single recv() or send() per fd.","accept":"i = {i}, fd 3 (listening): POLLIN → accept() returns the new fd {fd}.","fcntl":"fcntl({fd}, F_SETFL, O_NONBLOCK), then the fd is added to the vector with POLLIN.","reused":"fd {fd} was used before: the system hands back the lowest free number. The new client starts from a fresh state, nothing is inherited from the old one.","moreConn":"Connections still waiting: {n}. poll() will report the listening socket again next turn.","recv":"i = {i}, fd {fd}: POLLIN → a single recv(): {line}","queued":"fd {fd}: a reply enters the output buffer, POLLOUT is enabled.","queuedAgain":"fd {fd}: one more reply in the output buffer (POLLOUT already on).","recv0":"i = {i}, fd {fd}: POLLIN → recv() returns 0: the client closed the connection.","bugErase":"BUG: entry i = {i} (fd {fd}) is erased and closed right away. The following entries move up one slot.","bugSkip":"BUG: the loop does ++i, so the entry that took its place is skipped: fd {fd} had events and is not handled this turn.","mark":"fd {fd} is marked for removal: we do not touch the vector during the walk.","send":"i = {i}, fd {fd}: POLLOUT → a single send(): the whole buffer goes out (replies: {n}).","sendEmpty":"fd {fd}: output buffer empty → POLLOUT removed, otherwise poll() would return immediately every turn.","after":"After the loop: close({fd}), entry removed from the vector, client object destroyed."}</script>
+    </div>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Listener: <code class="inline">POLLIN</code> = a connection to accept.</b> You call <code class="inline">accept</code>, make the fd non-blocking, add it to the vector with <code class="inline">POLLIN</code> and create the matching client object. Walk the vector with an index, not an iterator: a <code class="inline">push_back</code> can reallocate the vector. Appending to the vector during the walk is safe with an index, and the new entry has <code class="inline">revents</code> at 0: it will be seen next turn.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Client: <code class="inline">POLLIN</code> = a single <code class="inline">recv</code>.</b> The result goes into the client's input buffer (section 05). If <code class="inline">recv</code> returns 0, the client closed the connection; if it returns a negative value, it is an error: either way you remove the client, <b>without looking at <code class="inline">errno</code></b> (p. 8).</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>Client: <code class="inline">POLLOUT</code> = a single <code class="inline">send</code>.</b> You send what is in the output buffer and erase <b>only</b> the bytes that went out.</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b><code class="inline">POLLOUT</code> only when there is something to send.</b> A socket that is not full is almost always “writable”: if you ask for <code class="inline">POLLOUT</code> permanently, <code class="inline">poll()</code> returns immediately every turn and the CPU spins at 100%. Enable it when you queue a reply, remove it when the buffer is empty.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>Do not erase an entry and then blindly <code class="inline">++i</code>.</b> Erasing entry <code class="inline">i</code> moves the next one to index <code class="inline">i</code>; the loop does <code class="inline">++i</code> and skips it (try the bug in the demo). Three safe ways: note the clients to remove, then close and erase after the loop (the easiest to read); walk the vector backwards; or only advance the index when the current entry was not erased.</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b>fd numbers are reused.</b> As soon as an fd is closed, the system hands the <b>lowest free number</b> to the next <code class="inline">accept</code> (observed on macOS: 4, 5, 6, then after closing 5, the next client got 5). If the old client still exists in your <code class="inline">fd → client</code> table, the new one inherits its state: delete the old object <b>before</b> you can accept.</span></div>
+      <div class="step on"><span class="n">7</span><span class="txt"><b><code class="inline">POLLHUP</code>/<code class="inline">POLLERR</code>: read first.</b> A peer that hangs up can leave unread bytes: handle <code class="inline">POLLIN</code> before concluding that it disconnected.</span></div>
+    </div>
+    <div class="callout"><span class="bulb">🧭</span><p><b>Why is <code class="inline">recv</code>/<code class="inline">send</code> outside <code class="inline">poll()</code> worth 0?</b> The subject explains it (p. 8): with non-blocking fds, a <code class="inline">recv</code>/<code class="inline">send</code> without <code class="inline">poll()</code> would not block, but it would consume more system resources (you would spin for nothing). So no “try, and if it returns <code class="inline">EAGAIN</code> try again later”. <code class="inline">poll()</code> decides.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b><code class="inline">poll()</code> interrupted by a signal (<code class="inline">EINTR</code>).</b> If you install a handler to stop the server cleanly on Ctrl+C, <code class="inline">poll()</code> can return -1 with <code class="inline">errno == EINTR</code> (observed on macOS in a test program). The subject's prohibition (p. 8) targets <code class="inline">recv</code>/<code class="inline">send</code>: testing <code class="inline">errno</code> after <code class="inline">poll()</code> is not what the sentence literally describes. But that is <b>an interpretation, not a rule</b>: check with your evaluator. A variant without <code class="inline">errno</code>: when <code class="inline">poll()</code> returns -1, look at your <code class="inline">running</code> flag (set to <code class="inline">false</code> by the handler) and leave the loop.</p></div>
+  </section>
+
+  <section id="buffers">
+    <div class="sec-head reveal"><span class="sec-num">05</span><h2>TCP is a stream: <span class="accent">buffers</span></h2></div>
+    <p class="body">TCP has no notion of “messages”: it is a <b>byte stream</b>. A single <code class="inline">recv</code> can return a piece of a line (<code class="inline">NIC</code>), exactly one line, or several lines and the start of another. The subject makes you test it: sending <code class="inline">com</code>, <code class="inline">man</code> then <code class="inline">d\n</code> in three parts, the server must rebuild <code class="inline">command</code> (p. 9).</p>
+    <p class="body">The solution is the one from <a href="/en/get_next_line/">get_next_line</a>: a <b>buffer</b> that keeps what follows the last <code class="inline">\n</code>. Here there is one <b>per client</b> (two clients send pieces at the same time), and you loop with <code class="inline">while</code>, never <code class="inline">if</code>:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">extracting complete lines (excerpt)</span></div>
+<pre>buf.<span class="fn">append</span>(chunk, n);                              <span class="cm">// what recv() just returned</span>
+<span class="k">while</span> ((pos = buf.<span class="fn">find</span>(<span class="st">'\n'</span>)) != std::string::npos)
+{
+	std::string line = buf.<span class="fn">substr</span>(<span class="nm">0</span>, pos);
+	buf.<span class="fn">erase</span>(<span class="nm">0</span>, pos + <span class="nm">1</span>);                            <span class="cm">// the rest waits for the next recv()</span>
+	<span class="cm">/* if line ends with '\r', drop it, then handle line */</span>
+}</pre>
+    </div>
+    <div class="demo" data-demo="ft_irc-framing">
+      <div class="demo-static">
+        <p class="body"><b>Demo (requires JavaScript):</b> a queue of “packets” delivered one at a time, like calls to <code class="inline">recv()</code>. At each click, the demo shows the input buffer (the <code class="inline">\r</code> and <code class="inline">\n</code> characters are drawn as pills), the extracted lines and, for each one, the command, the parameters and the trailing. A checkbox lets you require <code class="inline">\r\n</code>.</p>
+        <p class="body">Cases to replay without JavaScript: <code class="inline">com</code>, <code class="inline">man</code>, <code class="inline">d\n</code> → no line, no line, then one line <code class="inline">command</code> (command <code class="inline">COMMAND</code>). <code class="inline">NIC</code> then <code class="inline">K bob\r\n</code> → the line <code class="inline">NICK bob</code>, command <code class="inline">NICK</code>, parameters <code class="inline">[bob]</code>. A single packet <code class="inline">PING a\r\nPING b\r\nPRIV</code> → two lines, rest <code class="inline">PRIV</code>. <code class="inline">PRIVMSG #42 :hello everyone\r\n</code> → command <code class="inline">PRIVMSG</code>, parameters <code class="inline">[#42, hello everyone]</code>. <code class="inline">privmsg bob :hi\n</code> → normalized command <code class="inline">PRIVMSG</code>. A lone <code class="inline">\r\n</code> → empty line ignored. With “require \r\n”, <code class="inline">NICK bob\n</code> never triggers a line.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"Packets arrive in pieces; the server rebuilds the lines.","presetsTitle":"Scenarios","pSubject":"Subject test: com, man, d\\n","pSplit":"NICK split in two","pBurst":"Two lines and a start in a single packet","pMsg":"PRIVMSG with spaces (trailing)","pLower":"Lowercase command","pEmpty":"Empty line","pNc":"nc without CRLF: \\n only","exMsg":"hello everyone","strict":"Require \\r\\n (a line only ends with \\r\\n)","addLabel":"Add a packet to the queue (type \\r and \\n for control characters)","insert":"Insert {c}","add":"Add to the queue","errEmpty":"An empty packet does not exist: recv() would return 0, meaning the connection is closed.","errFull":"The queue is full ({max} packets at most).","next":"Next recv()","restart":"Start over","clear":"Clear the queue","queueTitle":"Packets the network will deliver, one per recv()","queueEmpty":"The queue is empty: add a packet or pick a scenario.","bufTitle":"The client's input buffer","bufEmpty":"(empty)","linesTitle":"Lines extracted at this recv()","linesHint":"Press “Next recv()” to deliver the first packet.","linesNone":"No complete line: we keep everything in the buffer and wait for more.","lineN":"Line {n}","lineEmpty":"Empty line: ignored, nothing is answered.","lineNoCmd":"No command in this line: the server has nothing to run.","kCommand":"command","kPrefix":"prefix","kParams":"parameters","trailingNote":"The last parameter started with “:”: everything after it, spaces included, is one single parameter (the trailing).","hint":"Press “Next recv()”: each click is one recv() call that returns one packet.","stNoLine":"recv() #{n} · bytes received: {bytes} · lines extracted: 0.","stLines":"recv() #{n} · bytes received: {bytes} · lines extracted: {lines}.","stRest":"Left in the buffer:","strictHint":"The buffer holds a \\n with no \\r before it: in strict mode the line never goes out. This is what nc does without the CRLF option.","stEnd":"No more packets to deliver."}</script>
+    </div>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>One input buffer per client.</b> You append what <code class="inline">recv</code> returns (with its length: a null byte must not cut your string), then extract <b>all</b> the complete lines. What remains waits for the next packet.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Line ending: \r\n officially, \n in practice.</b> The RFCs end every message with CR-LF (RFC 2812, § 2.3). But <code class="inline">nc</code> without a CRLF option only sends <code class="inline">\n</code>. The demo shows it: in strict mode, <code class="inline">NICK bob\n</code> is never taken into account. Advice: split on <code class="inline">\n</code>, then drop a trailing <code class="inline">\r</code> if there is one. The modern docs recommend the same tolerance.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>An empty line is ignored,</b> with no error reply (the modern docs recommend ignoring empty lines).</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>A line never exceeds 512 bytes, CR-LF included</b> (RFC 2812, § 2.3: so 510 for the command and its parameters). The subject does not mention it: this is <b>advice</b>. If your buffer grows past 512 bytes without containing a line ending, you can answer <code class="inline">417</code> (modern.ircdocs), truncate, or close the connection: without this guard, a client that never sends a <code class="inline">\n</code> makes your memory grow without limit.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>An output buffer per client too.</b> Every reply is <b>queued</b> there; only the <code class="inline">POLLOUT</code> path calls <code class="inline">send</code>. <code class="inline">send</code> may send only part of it: observed on macOS with a client that never reads, 8 MiB requested, 327,212 bytes sent. So you do <code class="inline">outbuf.erase(0, sent)</code> with the number of bytes actually sent, never with the requested size.</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b>A client that never reads</b> (try <code class="inline">nc</code> then Ctrl+Z: the process is suspended and stops reading) sees its output buffer grow with every broadcast. Advice: set a cap (a few tens of KiB, for example) and disconnect the client that exceeds it.</span></div>
+    </div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>The subject's test and your <code class="inline">nc</code>.</b> The subject writes <code class="inline">nc -C 127.0.0.1 6667</code> (p. 9): with the version of <code class="inline">nc</code> it assumes, <code class="inline">-C</code> sends CRLF. On macOS, <code class="inline">nc -C</code> means something else (“do not use cellular data”, checked in <code class="inline">man nc</code>) and <code class="inline">-c</code> is what sends CRLF. Observed with <code class="inline">nc -c</code> and Ctrl+D in a terminal: the server receives <code class="inline">com</code>, <code class="inline">man</code>, <code class="inline">d</code>, then <code class="inline">\r\n</code>, which can arrive <b>in a separate recv</b> (that is what we saw most of the time: timing changes the result). With no option, <code class="inline">nc</code> sends a lone <code class="inline">\n</code>. Your server must tolerate all of this. On your school machine, look at <code class="inline">nc -h</code> or <code class="inline">man nc</code> (to check).</p></div>
+  </section>
+
+  <section id="protocol">
+    <div class="sec-head reveal"><span class="sec-num">06</span><h2>The protocol: one line, one <span class="accent">command</span></h2></div>
+    <p class="body">An IRC line has this shape (RFC 2812, § 2.3.1):</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">message format</span></div>
+<pre>[<span class="st">:prefix</span> ] <span class="fn">COMMAND</span> param1 param2 ... [ <span class="st">:trailing</span> ]  \r\n
+
+<span class="cm">:alice!alice@127.0.0.1</span> PRIVMSG #42 :hello everyone</pre>
+    </div>
+    <ul class="body" style="padding-left:1.2em;margin:10px 0">
+      <li><b>Optional prefix</b>, introduced by <code class="inline">:</code>. A client normally sends none; the server adds one to the messages it relays: <code class="inline">nick!user@host</code>.</li>
+      <li><b>The command</b> is a word, <b>case-insensitive</b>: <code class="inline">join</code> equals <code class="inline">JOIN</code> (normalize it to uppercase). It can also be a three-digit numeric code (RFC 2812, § 2.3).</li>
+      <li><b>The parameters</b> are separated by spaces. The <b>last</b> one can contain spaces if it starts with <code class="inline">:</code>: this is the <i>trailing</i>. The colon is not part of the value (modern.ircdocs: once the <code class="inline">:</code> is removed, the trailing is no different from the other parameters). The demo in section 05 shows it on <code class="inline">PRIVMSG</code>.</li>
+      <li><b>Nicknames and channel names are case-insensitive</b> (RFC 2812, § 2.2 and 1.3): compare them in lowercase. The RFC adds that <code class="inline">{}|^</code> are the lowercase equivalents of <code class="inline">[]\~</code> (Scandinavian origin): test it with your reference client, the subject requires nothing.
+    </ul>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">message.hpp: the signature of a Message class (declarations)</span></div>
+<pre><span class="k">class</span> <span class="ty">Message</span> {
+<span class="k">private</span>:
+	std::string               _prefix;     <span class="cm">// "" if there is none</span>
+	std::string               _command;    <span class="cm">// uppercased</span>
+	std::vector&lt;std::string&gt;  _params;     <span class="cm">// the trailing is the last one</span>
+<span class="k">public</span>:
+	<span class="ty">Message</span>(<span class="k">const</span> std::string &amp;line);   <span class="cm">// splits ONE line, without its \r\n</span>
+	<span class="k">const</span> std::string               &amp;<span class="fn">getPrefix</span>() <span class="k">const</span>;
+	<span class="k">const</span> std::string               &amp;<span class="fn">getCommand</span>() <span class="k">const</span>;
+	<span class="k">const</span> std::vector&lt;std::string&gt;  &amp;<span class="fn">getParams</span>() <span class="k">const</span>;
+};</pre>
+    </div>
+    <p class="body">The idea of the splitting, without the body: <b>(1)</b> if the line starts with <code class="inline">:</code>, the first word is the prefix; <b>(2)</b> the next word is the command, uppercased; <b>(3)</b> every following word is a parameter, <b>unless</b> it starts with <code class="inline">:</code>: then the rest of the line, spaces included, is a single parameter, and you are done. Test it with <code class="inline">PRIVMSG #c :a  b   c</code> (several spaces in the trailing).</p>
+
+    <h3 class="body" style="margin-top:26px"><b>Numeric replies</b></h3>
+    <p class="body">The server answers errors and many commands with a message whose command is a three-digit code, with the server as prefix and <b>the recipient's nickname as first parameter</b> (RFC 2812, § 2.4):</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">numeric reply</span></div>
+<pre><span class="st">:ircserv</span> <span class="nm">433</span> <span class="fn">*</span> bob :Nickname is already in use
+<span class="st">:ircserv</span> <span class="nm">482</span> <span class="fn">alice</span> #42 :You're not channel operator</pre>
+    </div>
+    <p class="body">The target nickname is <code class="inline">*</code> as long as the client has no nickname (first example). <b>Relayed</b> messages (JOIN, PRIVMSG, KICK…) carry the sender's prefix instead, <code class="inline">:nick!user@host</code>. The table below lists the numerics useful for this subject. Codes and texts come from RFC 2812 (§ 5.1 and 5.2); differences with RFC 1459 or the modern docs are noted.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Name</th><th>Parameters and text (RFC 2812)</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td>001</td><td>RPL_WELCOME</td><td><code class="inline">:Welcome to the Internet Relay Network &lt;nick&gt;!&lt;user&gt;@&lt;host&gt;</code></td><td>registration complete</td></tr>
+          <tr><td>002</td><td>RPL_YOURHOST</td><td><code class="inline">:Your host is &lt;servername&gt;, running version &lt;ver&gt;</code></td><td>following 001</td></tr>
+          <tr><td>003</td><td>RPL_CREATED</td><td><code class="inline">:This server was created &lt;date&gt;</code></td><td>following 001</td></tr>
+          <tr><td>004</td><td>RPL_MYINFO</td><td><code class="inline">&lt;servername&gt; &lt;version&gt; &lt;user modes&gt; &lt;channel modes&gt;</code></td><td>following 001</td></tr>
+          <tr><td>324</td><td>RPL_CHANNELMODEIS</td><td><code class="inline">&lt;channel&gt; &lt;mode&gt; &lt;mode params&gt;</code></td><td><code class="inline">MODE #chan</code> with no mode</td></tr>
+          <tr><td>331</td><td>RPL_NOTOPIC</td><td><code class="inline">&lt;channel&gt; :No topic is set</code></td><td>no topic</td></tr>
+          <tr><td>332</td><td>RPL_TOPIC</td><td><code class="inline">&lt;channel&gt; :&lt;topic&gt;</code></td><td>topic, on JOIN or TOPIC</td></tr>
+          <tr><td>341</td><td>RPL_INVITING</td><td>RFC 1459 and 2812: <code class="inline">&lt;channel&gt; &lt;nick&gt;</code>; modern docs: <code class="inline">&lt;nick&gt; &lt;channel&gt;</code> (after the target nickname)</td><td>to the inviter</td></tr>
+          <tr><td>353</td><td>RPL_NAMREPLY</td><td><code class="inline">( "=" / "*" / "@" ) &lt;channel&gt; :[ "@" / "+" ] &lt;nick&gt; ...</code></td><td>member list, <code class="inline">@</code> = operator</td></tr>
+          <tr><td>366</td><td>RPL_ENDOFNAMES</td><td><code class="inline">&lt;channel&gt; :End of NAMES list</code> (RFC 1459: “End of /NAMES list”)</td><td>end of the list</td></tr>
+          <tr><td>401</td><td>ERR_NOSUCHNICK</td><td><code class="inline">&lt;nickname&gt; :No such nick/channel</code></td><td>unknown nickname (or channel)</td></tr>
+          <tr><td>403</td><td>ERR_NOSUCHCHANNEL</td><td><code class="inline">&lt;channel name&gt; :No such channel</code></td><td>channel does not exist</td></tr>
+          <tr><td>404</td><td>ERR_CANNOTSENDTOCHAN</td><td><code class="inline">&lt;channel name&gt; :Cannot send to channel</code></td><td>writing to a channel you are not in (RFC 2812 describes it for +n, +m or banned channels, out of scope: here, a choice of this course)</td></tr>
+          <tr><td>411</td><td>ERR_NORECIPIENT</td><td><code class="inline">:No recipient given (&lt;command&gt;)</code></td><td><code class="inline">PRIVMSG</code> without a recipient</td></tr>
+          <tr><td>412</td><td>ERR_NOTEXTTOSEND</td><td><code class="inline">:No text to send</code></td><td><code class="inline">PRIVMSG</code> without text</td></tr>
+          <tr><td>421</td><td>ERR_UNKNOWNCOMMAND</td><td><code class="inline">&lt;command&gt; :Unknown command</code></td><td>unknown command</td></tr>
+          <tr><td>431</td><td>ERR_NONICKNAMEGIVEN</td><td><code class="inline">:No nickname given</code></td><td><code class="inline">NICK</code> with no parameter</td></tr>
+          <tr><td>432</td><td>ERR_ERRONEUSNICKNAME</td><td><code class="inline">&lt;nick&gt; :Erroneous nickname</code></td><td>forbidden characters</td></tr>
+          <tr><td>433</td><td>ERR_NICKNAMEINUSE</td><td><code class="inline">&lt;nick&gt; :Nickname is already in use</code></td><td>nickname already taken</td></tr>
+          <tr><td>441</td><td>ERR_USERNOTINCHANNEL</td><td><code class="inline">&lt;nick&gt; &lt;channel&gt; :They aren't on that channel</code></td><td>the target is not in the channel</td></tr>
+          <tr><td>442</td><td>ERR_NOTONCHANNEL</td><td><code class="inline">&lt;channel&gt; :You're not on that channel</code></td><td>you are not in it</td></tr>
+          <tr><td>443</td><td>ERR_USERONCHANNEL</td><td><code class="inline">&lt;user&gt; &lt;channel&gt; :is already on channel</code></td><td><code class="inline">INVITE</code> of a member</td></tr>
+          <tr><td>451</td><td>ERR_NOTREGISTERED</td><td><code class="inline">:You have not registered</code></td><td>command before registration</td></tr>
+          <tr><td>461</td><td>ERR_NEEDMOREPARAMS</td><td><code class="inline">&lt;command&gt; :Not enough parameters</code></td><td>missing parameter</td></tr>
+          <tr><td>462</td><td>ERR_ALREADYREGISTRED</td><td><code class="inline">:Unauthorized command (already registered)</code> (RFC 1459 and modern docs: “You may not reregister”)</td><td><code class="inline">PASS</code>/<code class="inline">USER</code> after registration</td></tr>
+          <tr><td>464</td><td>ERR_PASSWDMISMATCH</td><td><code class="inline">:Password incorrect</code></td><td>wrong password</td></tr>
+          <tr><td>467</td><td>ERR_KEYSET</td><td><code class="inline">&lt;channel&gt; :Channel key already set</code> (RFC 1459 and 2812; not found in the modern docs, which mention 696 or 525)</td><td><code class="inline">+k</code> on a channel that already has a key</td></tr>
+          <tr><td>471</td><td>ERR_CHANNELISFULL</td><td><code class="inline">&lt;channel&gt; :Cannot join channel (+l)</code></td><td>limit reached</td></tr>
+          <tr><td>472</td><td>ERR_UNKNOWNMODE</td><td><code class="inline">&lt;char&gt; :is unknown mode char to me for &lt;channel&gt;</code></td><td>unknown mode letter (modern docs: without “for &lt;channel&gt;”)</td></tr>
+          <tr><td>473</td><td>ERR_INVITEONLYCHAN</td><td><code class="inline">&lt;channel&gt; :Cannot join channel (+i)</code></td><td>invite-only channel</td></tr>
+          <tr><td>475</td><td>ERR_BADCHANNELKEY</td><td><code class="inline">&lt;channel&gt; :Cannot join channel (+k)</code></td><td>wrong or missing key</td></tr>
+          <tr><td>476</td><td>ERR_BADCHANMASK</td><td><code class="inline">&lt;channel&gt; :Bad Channel Mask</code></td><td>invalid channel name</td></tr>
+          <tr><td>482</td><td>ERR_CHANOPRIVSNEEDED</td><td><code class="inline">&lt;channel&gt; :You're not channel operator</code></td><td>operator privileges needed</td></tr>
+          <tr><td>696</td><td>ERR_INVALIDMODEPARAM</td><td>modern docs only: <code class="inline">&lt;target&gt; &lt;mode char&gt; &lt;parameter&gt; :&lt;description&gt;</code></td><td>invalid mode value (<code class="inline">+l abc</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout"><span class="bulb">💡</span><p><b>Where to check?</b> RFC 1459 and RFC 2812 (§ 5, “Replies”) for the codes; <a href="https://modern.ircdocs.horse" target="_blank" rel="noopener">modern.ircdocs.horse</a> for how clients behave today. Texts vary from one server to another (the modern docs say so themselves: “the text may vary”): what matters to a client is the <b>code</b> and the order of the parameters. This list was checked against these sources; the exact behavior of <b>your</b> reference client is still something to verify by trying it.</p></div>
+  </section>
+
+  <section id="registration">
+    <div class="sec-head reveal"><span class="sec-num">07</span><h2>Registering a <span class="accent">client</span></h2></div>
+    <p class="body">A client that has just connected is nobody: it must <b>register</b> with three commands. Until they are all done, it can do nothing else.</p>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b><code class="inline">PASS &lt;password&gt;</code></b>: the password given to <code class="inline">./ircserv</code> (p. 6). Wrong: <code class="inline">464</code>. Missing parameter: <code class="inline">461</code>. Already registered: <code class="inline">462</code>. It must be sent before <code class="inline">NICK</code> and <code class="inline">USER</code> (RFC 2812, § 3.1.1).</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b><code class="inline">NICK &lt;nickname&gt;</code></b>: missing: <code class="inline">431</code>; invalid characters: <code class="inline">432</code>; already taken: <code class="inline">433</code>. Compare case-insensitively (see section 06 for the RFC's nuance). RFC 2812 limits a nickname to 9 characters (a letter or special character first, then letters, digits, specials or a hyphen); the modern docs are looser. The subject sets no rule: choose, and be consistent.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b><code class="inline">USER &lt;username&gt; 0 * :&lt;realname&gt;</code></b>: four parameters, the last one possibly with spaces (the trailing). Fewer than four: <code class="inline">461</code> (RFC 2812, § 3.1.3).</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>When all three are done</b> (and PASS is correct), the client is registered and receives <code class="inline">001</code>: <code class="inline">:ircserv 001 alice :Welcome to the Internet Relay Network alice!alice@127.0.0.1</code>. Real servers follow it with <code class="inline">002</code>, <code class="inline">003</code>, <code class="inline">004</code>; test what your reference client expects.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>Before registration</b>, any other command gets <code class="inline">451</code> (<code class="inline">:ircserv 451 * :You have not registered</code>). Once registered, repeating <code class="inline">PASS</code> or <code class="inline">USER</code> gives <code class="inline">462</code>.</span></div>
+    </div>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">registration refusals</span></div>
+<pre>&gt; PASS wrong
+&lt; :ircserv 464 * :Password incorrect
+&gt; NICK bob                          <span class="cm">(bob already exists)</span>
+&lt; :ircserv 433 * bob :Nickname is already in use
+&gt; JOIN #42                          <span class="cm">(not registered yet)</span>
+&lt; :ircserv 451 * :You have not registered</pre>
+    </div>
+    <h3 class="body" style="margin-top:22px"><b>What real clients add</b></h3>
+    <div class="map">
+      <div class="map-item"><span class="ex">CAP</span><div><h4><code class="inline">CAP LS</code></h4><p>Many modern clients start with <code class="inline">CAP LS 302</code> to negotiate extensions. According to modern.ircdocs, a server that does not handle negotiation has nothing special to do: registration continues with <code class="inline">PASS</code>, <code class="inline">NICK</code>, <code class="inline">USER</code>. So you can <b>ignore</b> it or answer <code class="inline">421</code>. A server that answers <code class="inline">451</code> to <code class="inline">CAP LS 302</code> still lets registration succeed (observed with a hand-written client). To check with <b>your</b> reference client.</p></div></div>
+      <div class="map-item"><span class="ex">PING</span><div><h4><code class="inline">PING</code> / <code class="inline">PONG</code></h4><p>A client may send <code class="inline">PING token</code>; answering <code class="inline">:ircserv PONG ircserv :token</code> keeps some clients from dropping the connection. The subject does not mention it: this is advice.</p></div></div>
+      <div class="map-item"><span class="ex">MODE</span><div><h4><code class="inline">MODE alice +i</code></h4><p>Some clients send a <b>user</b> mode on connection. The subject only asks for channel modes: ignore it cleanly, without crashing and without closing the connection (advice).</p></div></div>
+      <div class="map-item"><span class="ex">QUIT</span><div><h4><code class="inline">QUIT [:reason]</code></h4><p>The client leaves. Before closing, tell the channels it was in: <code class="inline">:nick!user@host QUIT :Quit: reason</code> sent to the other members. A brutal disconnection (<code class="inline">recv</code> returns 0) must produce the <b>same cleanup</b>: removal from every channel, announcement to the others, <code class="inline">close</code>, deletion of the client.</p></div></div>
+    </div>
+    <p class="body">Play these cases in the section 09 demo: it starts with a client, alice, who is not registered yet.</p>
+  </section>
+
+  <section id="channels">
+    <div class="sec-head reveal"><span class="sec-num">08</span><h2>Channels and <span class="accent">messages</span></h2></div>
+    <p class="body">A channel has a name starting with <code class="inline">#</code>, <b>members</b>, <b>operators</b> (a subset of the members), a topic, modes and a list of <b>invited</b> users. Here is its declaration, without the methods:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">channel.hpp: the state of a channel (declarations)</span></div>
+<pre><span class="k">class</span> <span class="ty">Channel</span> {
+<span class="k">private</span>:
+	std::string             _name, _topic;
+	std::string             _key;            <span class="cm">// "" = no key (+k off)</span>
+	std::vector&lt;Client *&gt;   _members;        <span class="cm">// in order of arrival</span>
+	std::set&lt;Client *&gt;      _operators;      <span class="cm">// always included in _members</span>
+	std::set&lt;Client *&gt;      _invited;        <span class="cm">// allowed in while +i</span>
+	<span class="ty">bool</span>                    _inviteOnly;     <span class="cm">// +i</span>
+	<span class="ty">bool</span>                    _topicLocked;    <span class="cm">// +t</span>
+	size_t                  _limit;          <span class="cm">// +l; 0 = no limit</span>
+	<span class="cm">/* methods: isMember, isOperator, broadcast(line, except), ... */</span>
+};</pre>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Command</th><th>What it does</th><th>Replies to plan for</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">JOIN #chan [key]</code></td><td>Enters the channel, creating it if it does not exist: <b>the creator becomes operator</b>. The <code class="inline">JOIN</code> is broadcast to <b>all</b> members, the newcomer included. Only the newcomer then receives the topic if there is one (<code class="inline">332</code>; the modern docs send nothing otherwise, RFC 2812 does not say), the member list (<code class="inline">353</code>, with <code class="inline">@</code> before operators) and <code class="inline">366</code>.</td><td>461, 476, 473 (+i), 475 (+k), 471 (+l)</td></tr>
+          <tr><td><code class="inline">PART #chan [:reason]</code></td><td>Leaves the channel. The <code class="inline">PART</code> is broadcast to the members, including the one leaving, then they are removed. An empty channel is deleted.</td><td>461, 403, 442</td></tr>
+          <tr><td><code class="inline">PRIVMSG target :text</code></td><td>The target is a nickname (private message) or a channel. For a channel, the message is relayed to <b>all members except the sender</b>, with the sender's prefix and the trailing's <code class="inline">:</code>.</td><td>411, 412, 401, 404</td></tr>
+          <tr><td><code class="inline">KICK #chan nick [:reason]</code></td><td>An operator ejects a member. The <code class="inline">KICK</code> is broadcast to the whole channel, the ejected user included, then they are removed (they also lose any operator status).</td><td>461, 403, 442, 482, 441</td></tr>
+          <tr><td><code class="inline">INVITE nick #chan</code></td><td>Invites someone. The inviter receives <code class="inline">341</code>; the invitee receives an <code class="inline">INVITE</code> message with the inviter's prefix. The invitation lets them into a <code class="inline">+i</code> channel. The subject lists <code class="inline">INVITE</code> among the operator commands (p. 8): require operator status in every case (<code class="inline">482</code> otherwise). RFC 2812 only requires it on a <code class="inline">+i</code> channel, but following the subject is the safest choice in the defense.</td><td>461, 401, 403, 442, 482, 443</td></tr>
+          <tr><td><code class="inline">TOPIC #chan [:text]</code></td><td>Without text: shows the topic (<code class="inline">332</code>, or <code class="inline">331</code> if there is none). With text: changes it and broadcasts <code class="inline">TOPIC</code> to the members. If the channel is <code class="inline">+t</code>, only an operator can change it.</td><td>461, 403, 442, 482</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">a channel seen by alice and bob (example)</span></div>
+<pre>bob   &gt; JOIN #42
+alice &lt; :bob!bob@127.0.0.1 JOIN #42                      <span class="cm">(alice sees bob arrive)</span>
+bob   &lt; :bob!bob@127.0.0.1 JOIN #42
+bob   &lt; :ircserv 353 bob = #42 :@alice bob              <span class="cm">(@alice: alice is an operator)</span>
+bob   &lt; :ircserv 366 bob #42 :End of NAMES list
+bob   &gt; PRIVMSG #42 :hi
+alice &lt; :bob!bob@127.0.0.1 PRIVMSG #42 :hi              <span class="cm">(bob does NOT receive his own message)</span></pre>
+    </div>
+    <div class="callout"><span class="bulb">🧩</span><p><b>Pointers in channels.</b> A channel keeps <code class="inline">Client *</code> pointers. When a client disconnects, <b>remove it from every channel before destroying it</b>, otherwise the channel keeps a dead pointer (access to freed memory on the next broadcast). Also delete the channel when its last member leaves. Another approach: store nicknames or fds and look the client up on every broadcast.</p></div>
+    <div class="callout"><span class="bulb">🧩</span><p><b>The last operator who leaves.</b> What becomes of a channel where all operators have left? The subject does not say. Decide (for example: nobody is promoted, or the oldest member is), implement it, and be able to explain it during the defense.</p></div>
+  </section>
+
+  <section id="modes">
+    <div class="sec-head reveal"><span class="sec-num">09</span><h2>Channel <span class="accent">modes</span></h2></div>
+    <p class="body">The subject asks for five modes (p. 9). Every <code class="inline">MODE</code> change is reserved to operators; reading is not: <code class="inline">MODE #chan</code> alone answers <code class="inline">324</code> with the active modes, for example <code class="inline">:ircserv 324 alice #42 +itk secret</code> (RFC 2812: <code class="inline">&lt;channel&gt; &lt;mode&gt; &lt;mode params&gt;</code>). A real server hides the key from non-members; the demo always shows it.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mode</th><th>Parameter</th><th>Effect</th><th>Related error</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">+i</code> / <code class="inline">-i</code></td><td>none</td><td>Invite-only: a <code class="inline">JOIN</code> without a prior <code class="inline">INVITE</code> is refused.</td><td>473</td></tr>
+          <tr><td><code class="inline">+t</code> / <code class="inline">-t</code></td><td>none</td><td>Changing the topic with <code class="inline">TOPIC</code> is reserved to operators.</td><td>482</td></tr>
+          <tr><td><code class="inline">+k key</code> / <code class="inline">-k</code></td><td>the key (for <code class="inline">+k</code>)</td><td>A <code class="inline">JOIN #chan key</code> must give the right key.</td><td>475; 467 if a key already exists</td></tr>
+          <tr><td><code class="inline">+o nick</code> / <code class="inline">-o nick</code></td><td>a nickname</td><td>Gives or takes operator status from a member of the channel.</td><td>401, 441</td></tr>
+          <tr><td><code class="inline">+l n</code> / <code class="inline">-l</code></td><td>a positive integer (for <code class="inline">+l</code>)</td><td>Limits the number of members: one more <code class="inline">JOIN</code> is refused. <b>Nobody is thrown out</b> if the channel already exceeds the limit.</td><td>471; 696 if the value is invalid</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="body" style="padding-left:1.2em;margin:10px 0">
+      <li><b>Several flags at once.</b> <code class="inline">MODE #c +itk secret</code> enables three modes; the parameters are <b>consumed in order</b> by the letters that need one: here <code class="inline">secret</code> goes to <code class="inline">k</code>. With <code class="inline">MODE #c +kl secret 5</code>, <code class="inline">secret</code> goes to <code class="inline">k</code> and <code class="inline">5</code> to <code class="inline">l</code>. The <code class="inline">+</code>/<code class="inline">-</code> signs stay in effect until the next one: <code class="inline">+i-t</code>.</li>
+      <li><b>Broadcasting.</b> Every effective change is announced to <b>all</b> members: <code class="inline">:alice!alice@127.0.0.1 MODE #42 +itk secret</code>, letters first then parameters. Only broadcast what really changed.</li>
+      <li><b>Unknown mode</b>: <code class="inline">472</code> (the demo tries <code class="inline">+z</code>). A mode that needs a parameter and has none: the modern docs say to ignore it. RFC 2812 limits a command to three parameterized changes (§ 3.2.3): one more thing to know, to test with your client.</li>
+      <li><b>No operator, no mode.</b> <code class="inline">482</code> for any change from a non-operator, <code class="inline">+i</code> included (the demo shows it with bob).</li>
+      <li><b><code class="inline">-k</code> with or without the key?</b> Some clients send <code class="inline">-k secret</code>, others <code class="inline">-k</code>: test with your reference client; the demo accepts <code class="inline">-k</code> without a parameter.</li>
+    </ul>
+    <p class="body">The next demo simulates a small server with three example clients (alice, bob, carol) and the password <code class="inline">pass42</code>. It covers everything above: registration, channels, operators and modes. The texts of the numeric replies are the English texts of the RFCs, identical on the French page.</p>
+    <div class="demo" data-demo="ft_irc-channel">
+      <div class="demo-static">
+        <p class="body"><b>Demo (requires JavaScript):</b> a <b>simulated</b> IRC server with three clients (alice, bob, carol, password <code class="inline">pass42</code>). You choose who speaks, type a raw command or click a preset, and read what each client receives, along with the channel state (members with <code class="inline">@</code> for operators, topic, modes, invited users).</p>
+        <p class="body">Cases to replay without JavaScript, in order (alice arrives, bob and carol are already registered): alice sends <code class="inline">PASS wrong</code> → <code class="inline">464</code>; <code class="inline">NICK bob</code> while bob is taken → <code class="inline">433</code>; <code class="inline">PASS pass42</code>, <code class="inline">NICK alice</code>, <code class="inline">USER alice 0 * :Alice</code> → <code class="inline">001</code>. alice <code class="inline">JOIN #42</code>: operator (<code class="inline">@alice</code> in the <code class="inline">353</code>); bob joins. bob <code class="inline">MODE #42 +i</code> → <code class="inline">482</code>; alice <code class="inline">MODE #42 +i</code>, then carol <code class="inline">JOIN #42</code> → <code class="inline">473</code>; alice <code class="inline">INVITE carol #42</code> → <code class="inline">341</code>, carol joins. alice <code class="inline">MODE #42 +k secret</code> and <code class="inline">MODE #42 -i</code>, carol does <code class="inline">PART #42</code>: her <code class="inline">JOIN #42</code> without a key → <code class="inline">475</code>, <code class="inline">JOIN #42 secret</code> → accepted. alice <code class="inline">MODE #42 +l 2</code> with three members: nobody is thrown out; carol leaves, then <code class="inline">JOIN #42 secret</code> → <code class="inline">471</code> (two members, which is the limit). alice <code class="inline">MODE #42 -l</code>, carol comes back, alice <code class="inline">MODE #42 +t</code>: bob <code class="inline">TOPIC #42 :x</code> → <code class="inline">482</code>, alice can. bob <code class="inline">INVITE carol #42</code> → <code class="inline">482</code> (non-operator, even without <code class="inline">+i</code>); bob <code class="inline">KICK #42 carol</code> → <code class="inline">482</code>; alice <code class="inline">KICK #42 carol :bye</code> → everyone receives the <code class="inline">KICK</code>. alice <code class="inline">MODE #42 +o bob</code>: bob can kick. bob <code class="inline">PRIVMSG #42 :hi</code> → received by the others, not by bob. <code class="inline">MODE #42 +z</code> → <code class="inline">472</code>; <code class="inline">MODE #42</code> → <code class="inline">324</code>.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"A simulated IRC server: pick who speaks, send a command, see what each client receives.","startTitle":"Starting point","startA":"Start: alice arrives (bob and carol are already registered)","startB":"Start: nobody is registered","whoTitle":"Who speaks?","cmdLabel":"Raw command sent by the chosen client","send":"Send","presetsTitle":"Presets (each click sends the command)","gReg":"Registration","gChan":"Channels and messages","gOp":"Operator commands","gMode":"Modes","wrongPass":"wrong","bye":"bye","hi":"hi","dirOut":"sent","dirIn":"received","hint":"Pick a preset or type a command: the explanation appears here.","panelLabel":"Messages of client {name}","regState":"PASS {p} · NICK {n} · USER {u}","nickIs":"nickname: {nick}","closed":"connection closed","inboxEmpty":"Nothing yet.","noChan":"No channel yet: a JOIN creates one.","kMembers":"members","kTopic":"topic","kModes":"modes","kInvited":"invited","none":"(none)","stateTitle":"Channel state","x001":"{nick} gave PASS, NICK and USER: registration is complete, the server sends 001.","xPassOk":"Password accepted. Registration is not finished: NICK or USER is still missing.","xUser":"USER recorded. Registration is not finished while PASS or NICK is missing.","xNick":"Nickname {nick} set. Registration is not finished while PASS or USER is missing.","xNickChange":"Nickname change: the announcement uses the old prefix and goes to the client and to its channel neighbors.","x461":"A parameter is missing: 461.","x476":"“{chan}” is not a valid channel name (it starts with #): 476.","xAlready":"Already in {chan}: nothing to do.","x473":"{chan} is +i and the client is not invited: 473.","x475":"{chan} has a key (+k) and the client did not give the right one: 475.","x471":"{chan} is full (+l): {n} members for a limit of {l}: 471. The limit throws nobody out, it blocks new JOINs.","xJoinNew":"{nick} creates {chan} and becomes its operator (@ in the 353).","xJoin":"{nick} joins {chan}: every member receives the JOIN, then only they receive the topic (if any), 353 and 366.","x403":"{chan} does not exist: 403.","x442":"The client is not in {chan}: 442.","xPart":"{nick} leaves {chan}: the PART is broadcast, to them too, then they are removed.","x411":"No recipient: 411.","x412":"No text: 412.","x401":"“{target}” does not exist (nickname or channel): 401.","x404":"The client is not in {chan}: it cannot write there, 404.","xMsgChan":"{nick}'s message is relayed to all the other members of {chan}, not to themselves.","xMsgNick":"Private message delivered to {nick} only.","x482":"You must be an operator of {chan}: 482.","x482t":"{chan} is +t: only an operator can change the topic: 482.","x441":"{nick} is not in {chan}: 441.","xKick":"{nick} is kicked from {chan}: every member, themselves included, receives the KICK.","x443":"{nick} is already in {chan}: 443.","xInvite":"{nick} is invited to {chan}: 341 for the inviter, INVITE for the invitee. The invitation is used once, at JOIN.","xTopicView":"Topic of {chan}: 332 if there is one, otherwise 331.","xTopicSet":"The topic of {chan} changes: every member receives TOPIC.","xUserMode":"“{target}” is not a channel: a user mode, ignored without a reply (advice).","x324":"Active modes of {chan}: 324.","x467":"{chan} already has a key: 467 (RFC 2812).","x696":"Invalid parameter for +l: “{arg}” is not a positive integer: 696.","x472":"Unknown mode “{mode}”: 472.","xMode":"Modes changed in {chan}: “{modes}” is broadcast to every member.","xNoChange":"Nothing changed in {chan}: no MODE broadcast.","x431":"No nickname given: 431.","x432":"“{nick}” is not a valid nickname: 432.","x433":"{nick} is already taken: 433.","x462":"Already registered: 462.","xPing":"PING received: PONG in reply, with the same token.","xCap":"CAP silently ignored: the client carries on with PASS, NICK, USER.","x451":"Not registered yet: 451.","x464":"Password refused: 464. The target nickname is *: the client has no nickname yet.","x421":"Unknown command {cmd}: 421.","xQuit":"{nick} leaves: QUIT broadcast to channel neighbors, connection closed.","xClosed":"{who}'s connection is closed: pick a starting point to start over.","xEmpty":"Empty line: ignored."}</script>
+    </div>
+    <p class="body" style="margin-top:14px">To observe: <b>the limit throws nobody out</b> (the channel stays at three members after <code class="inline">+l 2</code>); the order of the checks in a <code class="inline">JOIN</code> (here: invitation, then key, then limit) is a <b>choice</b> the subject does not set; and a channel message never goes back to its sender. To see <code class="inline">471</code>, make carol leave (<code class="inline">PART</code>) then join again with the key: two members remain, which is the limit. The presets follow this order; the order of the buttons is just one possible path.</p>
+  </section>
+
+  <section id="bonus">
+    <div class="sec-head reveal"><span class="sec-num">10</span><h2>The <span class="accent">bonus</span></h2></div>
+    <div class="callout"><span class="bulb">🎁</span><p>The subject offers two bonus features: handling <b>file transfer</b> and writing a <b>bot</b> (p. 11). They are only assessed if the mandatory part is <b>PERFECT</b> (p. 11). Do not touch them before the rest is finished and tested.</p></div>
+    <div class="duo">
+      <div class="card">
+        <span class="ic">📁</span><h3>File transfer</h3>
+        <ul>
+          <li><span class="m">🤝</span><span>Between IRC clients, a transfer is negotiated with <b>DCC</b>: one client sends the other a special <code class="inline">PRIVMSG</code> (a <b>CTCP</b> message, wrapped in the <code class="inline">\x01</code> character) containing the address and port to connect to.</span></li>
+          <li><span class="m">🚚</span><span>The file's bytes then go <b>straight from client to client</b>, bypassing the server (modern.ircdocs, DCC page). So at the very least, your server only has to relay that <code class="inline">PRIVMSG</code> without breaking it.</span></li>
+          <li><span class="m">❓</span><span>To check in your subject and with your evaluator: what exactly is expected by “Handle file transfer”. Passing the file through your server is another approach, heavier, which forces you to handle large buffers.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="ic">🤖</span><h3>A bot</h3>
+        <ul>
+          <li><span class="m">🔌</span><span><b>A client like any other</b>: a second program that connects to your server, registers, joins a channel and answers messages. No change in the server, and it proves your protocol is correct.</span></li>
+          <li><span class="m">🏠</span><span><b>Built into the server</b>: the server itself answers (to a special nickname, for example). Simpler to deploy, but it mixes the bot's logic with the server's.</span></li>
+          <li><span class="m">⚖️</span><span>Choose, then justify your choice during the defense.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="steps">
+    <div class="sec-head reveal"><span class="sec-num">11</span><h2>Step by <span class="accent">step</span></h2></div>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Sockets and accept.</b> Arguments checked, non-blocking listening socket, <code class="inline">bind</code>, <code class="inline">listen</code>, an <code class="inline">accept</code> that prints “client connected”. Test with <code class="inline">nc 127.0.0.1 &lt;port&gt;</code>. Restart the server right after stopping it: <code class="inline">SO_REUSEADDR</code> must allow it.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>The poll() loop with an echo.</b> <code class="inline">pollfd</code> vector, <code class="inline">accept</code> on the listener's <code class="inline">POLLIN</code>, <code class="inline">recv</code> and sending back what was received. This is the most sensitive part (the subject grades slips with 0, p. 8): keep it simple and explicit.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>The buffers.</b> Input buffer and <code class="inline">while</code> extraction, output buffer, <code class="inline">POLLOUT</code> on demand. Pass the subject's test: <code class="inline">nc</code> with Ctrl+D to send <code class="inline">com</code>, <code class="inline">man</code>, <code class="inline">d</code> (p. 9).</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>Splitting a line.</b> A class or a function that returns prefix, command and parameters. Test the cases in the section 05 demo (case, trailing, empty line).</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>Registration.</b> <code class="inline">PASS</code>, <code class="inline">NICK</code>, <code class="inline">USER</code> and <code class="inline">001</code>, with the errors <code class="inline">464</code>, <code class="inline">433</code>, <code class="inline">451</code>. Try your reference client right now: it must connect without errors (p. 8).</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b><code class="inline">PRIVMSG</code> between two nicknames,</b> then clean disconnections (<code class="inline">QUIT</code> and abrupt cut).</span></div>
+      <div class="step on"><span class="n">7</span><span class="txt"><b>Channels.</b> <code class="inline">JOIN</code>, <code class="inline">PART</code>, channel <code class="inline">PRIVMSG</code> (broadcast without the sender), cleaning up channels when a client leaves.</span></div>
+      <div class="step on"><span class="n">8</span><span class="txt"><b>Operator commands.</b> <code class="inline">KICK</code>, <code class="inline">INVITE</code>, <code class="inline">TOPIC</code>, with the operator status check.</span></div>
+      <div class="step on"><span class="n">9</span><span class="txt"><b>Modes.</b> <code class="inline">i</code>, <code class="inline">t</code>, <code class="inline">k</code>, <code class="inline">o</code>, <code class="inline">l</code> and their effect on <code class="inline">JOIN</code> and <code class="inline">TOPIC</code>, plus the <code class="inline">MODE #chan</code> read.</span></div>
+      <div class="step on"><span class="n">10</span><span class="txt"><b>Robustness tests.</b> The subject asks you to verify every possible error (p. 9): abrupt client disconnection, Ctrl+C in <code class="inline">nc</code>, a client suspended with Ctrl+Z that no longer reads, several clients at once, 600-character lines, odd bytes, busy port, wrong arguments. Run <code class="inline">valgrind</code> (Linux) or <code class="inline">leaks</code> (macOS) during these tests: no leak, no crash (p. 3).</span></div>
+    </div>
+  </section>
+
+  <section id="pitfalls">
+    <div class="sec-head reveal"><span class="sec-num">12</span><h2>Classic <span class="accent">pitfalls</span></h2></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Forgetting to make the new fd non-blocking.</b> Depending on the OS, <code class="inline">accept</code> may not do it for you (observed: inherited on macOS, not inherited according to the Linux manual). A single <code class="inline">fcntl(fd, F_SETFL, O_NONBLOCK)</code> per accepted client settles it (p. 9).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Erasing from the vector during the loop.</b> The next entry is skipped, or worse, you read past the vector. Note, then remove after the loop (section 04, with the demo).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b><code class="inline">POLLOUT</code> asked for permanently.</b> <code class="inline">poll()</code> never sleeps again and the server climbs to 100% CPU.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Assuming one line per <code class="inline">recv</code>,</b> or an <code class="inline">if</code> instead of the extraction <code class="inline">while</code>: you lose lines that arrive glued together (demo: <code class="inline">PING a\r\nPING b\r\n</code> in a single packet).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Requiring strict <code class="inline">\r\n</code>.</b> <code class="inline">nc</code> without a CRLF option only sends <code class="inline">\n</code>: your server looks like it does not answer. Split on <code class="inline">\n</code> and drop the possible <code class="inline">\r</code>.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Ignoring <code class="inline">send</code>'s partial return.</b> Erasing the whole output buffer instead of <code class="inline">erase(0, sent)</code> loses the bytes that did not go out: a reply arrives cut short.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Looking at <code class="inline">errno == EAGAIN</code> after <code class="inline">recv</code>/<code class="inline">send</code>.</b> Prohibited: the grade is 0 (p. 8). Decide from the return value, and let <code class="inline">poll()</code> say when to try again.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b><code class="inline">SIGPIPE</code> killing the server.</b> Writing to a socket whose peer has left raises this signal, whose default action stops the process. Observed on macOS: the first <code class="inline">send</code> succeeds, the second kills the program (exit code 141, that is 128 + 13); with <code class="inline">signal(SIGPIPE, SIG_IGN)</code> it returns -1 and the program carries on. <code class="inline">signal</code> is in the allowed list (p. 6). <code class="inline">MSG_NOSIGNAL</code> (a <code class="inline">send</code> flag) and <code class="inline">SO_NOSIGPIPE</code> (<code class="inline">setsockopt</code>) both exist in the macOS SDK used for this test; do not count on them elsewhere without checking (to check on your OS).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>A dead <code class="inline">Client *</code> in a channel.</b> After a disconnection, the channel points to a destroyed object (use-after-free on the next <code class="inline">broadcast</code>). Remove the client from all its channels before destroying it.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>A reused fd that inherits state.</b> A departed client's number is handed to the next one (demo, section 04). Delete the old <code class="inline">Client</code> from your table before any new <code class="inline">accept</code>.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Comparing nicknames case-sensitively.</b> <code class="inline">Bob</code> and <code class="inline">bob</code> are the same person in IRC (RFC 2812, § 2.2): two clients cannot hold both. Same for channel names and the command (<code class="inline">join</code> equals <code class="inline">JOIN</code>).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Sending the message back to its sender.</b> A channel <code class="inline">PRIVMSG</code> goes to <b>every other</b> member (p. 8), not to the one who wrote it. On the other hand <code class="inline">JOIN</code>, <code class="inline">PART</code>, <code class="inline">KICK</code>, <code class="inline">TOPIC</code> and <code class="inline">MODE</code> are broadcast to everyone, sender included.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>An empty channel never deleted.</b> The empty channel stays in memory with its modes (a key, a +i): the next <code class="inline">JOIN</code> inherits settings nobody chose.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>The last operator who leaves.</b> A channel with no operator can no longer change modes or kick anyone, and the subject does not say what to do. Decide (see section 08), implement it and be able to explain it during the defense.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Forgetting the trailing's <code class="inline">:</code>.</b> <code class="inline">PRIVMSG #42 hello everyone</code> without the leading colon: “hello” becomes the text and the other words become extra parameters. In what you <b>send</b>, always put <code class="inline">:</code> before free text.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>A numeric reply with no target nickname.</b> <code class="inline">:ircserv 433 bob :Nickname is already in use</code> instead of <code class="inline">:ircserv 433 * bob :…</code>: the client reads “bob” as its target and everything shifts. First parameter = the recipient (or <code class="inline">*</code>).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>The memory of a client that does not read.</b> Without a cap on the output buffer, a suspended client makes the server grow with every broadcast. Without a cap on the input, a client with no <code class="inline">\n</code> does the same. The subject requires never crashing, even without memory (p. 3).</p></div>
+  </section>
+
+  <section id="how">
+    <div class="sec-head reveal"><span class="sec-num">13</span><h2>How we <span class="accent">built it</span></h2></div>
+    <div class="how"><p class="body">There were two of us and we split the work: networking (socket, poll() loop, buffers) on one side, the IRC commands (registration, channels, operators, modes) on the other. Before any code, we wrote an architecture document to fix the shape of the loop, then laid out the Server, Client, Channel and Message classes. Each client has an input buffer and an output buffer; before every poll(), POLLOUT is only requested for clients that have something to send. SIGPIPE is ignored. The document planned to remove clients after the loop; in the code, we remove them right away and only advance the index if the client still exists. Our reference client is irssi, named in the README.</p></div>
+  </section>
+
+  <section id="recap">
+    <div class="cheat">
+      <h2>📌 To remember (defense)</h2>
+      <ul>
+        <li><span class="chk">✓</span><div><b>A single <code class="inline">poll()</code> loop.</b> Listening, reading and writing all go through it; no <code class="inline">recv</code>/<code class="inline">send</code> anywhere else (p. 8).</div></li>
+        <li><span class="chk">✓</span><div><b>Never <code class="inline">errno</code> after <code class="inline">recv</code>/<code class="inline">send</code></b> to decide what to do next; no <code class="inline">EAGAIN</code> (p. 8).</div></li>
+        <li><span class="chk">✓</span><div><b>Every fd is non-blocking,</b> including each accepted fd, with <code class="inline">fcntl(fd, F_SETFL, O_NONBLOCK)</code> only (p. 8-9).</div></li>
+        <li><span class="chk">✓</span><div><b>The <code class="inline">nc</code> test with Ctrl+D passes:</b> <code class="inline">com</code>, <code class="inline">man</code>, <code class="inline">d</code> give <code class="inline">command</code> (p. 9). You can explain why (per-client buffer, <code class="inline">while</code>).</div></li>
+        <li><span class="chk">✓</span><div><b>Your reference client</b> connects without errors, authenticates, joins a channel, sends and receives messages (p. 8).</div></li>
+        <li><span class="chk">✓</span><div><b>Operators and users:</b> <code class="inline">KICK</code>, <code class="inline">INVITE</code>, <code class="inline">TOPIC</code>, <code class="inline">MODE i t k o l</code> with the right errors (<code class="inline">482</code> for a non-operator) (p. 8-9).</div></li>
+        <li><span class="chk">✓</span><div><b>An abrupt disconnection breaks nothing:</b> client removed from channels, others told, fd closed, pointers freed, <code class="inline">SIGPIPE</code> ignored.</div></li>
+        <li><span class="chk">✓</span><div><b>No leak, no crash:</b> clean <code class="inline">valgrind</code> (Linux) or <code class="inline">leaks</code> (macOS), even with clients leaving midway (p. 3).</div></li>
+        <li><span class="chk">✓</span><div><b>Makefile, flags, C++98:</b> <code class="inline">NAME</code>, <code class="inline">all</code>, <code class="inline">clean</code>, <code class="inline">fclean</code>, <code class="inline">re</code>, no relink, compiles with <code class="inline">-Wall -Wextra -Werror -std=c++98</code> (p. 3).</div></li>
+        <li><span class="chk">✓</span><div><b>README in English:</b> first line in italics with the logins, Description, Instructions, Resources sections, AI use described (p. 10).</div></li>
+        <li><span class="chk">✓</span><div><b>You can redo a small modification</b> live (p. 12): add a reply, a mode, a check.</div></li>
+      </ul>
+    </div>
+  </section>
+
+</div>

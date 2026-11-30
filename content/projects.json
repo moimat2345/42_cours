@@ -61,5 +61,8 @@
     "summary": { "fr": "Conteneurs, itérateurs et algorithmes : easyfind, Span et MutantStack.", "en": "Containers, iterators and algorithms: easyfind, Span and MutantStack." } },
   { "id": "cpp09", "group": "cpp", "order": 21, "icon": "🧰", "accent": "#ffd166",
     "tag": { "fr": "C++ · STL", "en": "C++ · STL" }, "name": "CPP09",
-    "summary": { "fr": "Les conteneurs de la STL : Bitcoin Exchange, RPN et le tri Ford-Johnson (PmergeMe).", "en": "STL containers: Bitcoin Exchange, RPN and the Ford-Johnson sort (PmergeMe)." } }
+    "summary": { "fr": "Les conteneurs de la STL : Bitcoin Exchange, RPN et le tri Ford-Johnson (PmergeMe).", "en": "STL containers: Bitcoin Exchange, RPN and the Ford-Johnson sort (PmergeMe)." } },
+  { "id": "ft_irc", "group": "sys", "order": 22, "icon": "💬", "accent": "#7fb4ff",
+    "tag": { "fr": "Réseau · C++", "en": "Networking · C++" }, "name": "ft_irc",
+    "summary": { "fr": "Un serveur IRC en C++98 : sockets, une seule boucle poll(), tampons et commandes d'opérateur.", "en": "An IRC server in C++98: sockets, a single poll() loop, buffers and operator commands." } }
 ]
