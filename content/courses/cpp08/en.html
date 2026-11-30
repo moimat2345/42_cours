@@ -1,0 +1,387 @@
+<header class="hero">
+  <span class="kicker"><span class="dot"></span>C++ · Module 08 · Containers</span>
+  <h1 class="title">Containers, <span class="g">iterators</span> and algorithms</h1>
+  <p class="lead">Using the STL instead of rewriting it: searching any container (<code class="inline">easyfind</code>), storing numbers and measuring the gaps between them (<code class="inline">Span</code>), making a stack iterable (<code class="inline">MutantStack</code>). What the subject asks for, the notions that go with it, and the traps.</p>
+  <p class="subj">subject: cpp08-en.subject.pdf · version 10.1 · c++ -Wall -Wextra -Werror -std=c++98</p>
+</header>
+
+<div class="wrap">
+
+  <section id="overview">
+    <div class="sec-head reveal"><span class="sec-num">01</span><h2>The module in <span class="accent">brief</span></h2></div>
+    <p class="body">Module 08 is, along with 09, one of the two where the <b>STL</b> is allowed: containers (<code class="inline">vector</code>, <code class="inline">list</code>...) and algorithms (anything that needs <code class="inline">&lt;algorithm&gt;</code>), both forbidden everywhere before (p. 4). Here it is not merely allowed, it is <b>the point</b>: the exercises can be solved without the STL, but the subject requires you to use it "as much as you can", with a very bad grade otherwise even if your code works (p. 6).</p>
+    <p class="body">Three exercises. <b>ex00</b>: a function template <code class="inline">easyfind</code> that looks for an integer in a container of integers. <b>ex01</b>: a <code class="inline">Span</code> class that stores at most N integers and computes the shortest and longest gaps between them. <b>ex02</b>: a <code class="inline">MutantStack</code> class, a <code class="inline">std::stack</code> to which you add iterators.</p>
+    <p class="body">This course is meant to help you <b>understand before you code</b>: first what you need to know about the STL (iterators, algorithms, <code class="inline">typename</code>), then, for each exercise, what the subject requires, the decisions to make and the cases to test. The snippets are isolated pieces, compiled in C++98: the assembly and the behavior choices remain yours.</p>
+    <div class="callout"><span class="bulb">📖</span><p>The page numbers in parentheses, like <b>(p. 9)</b>, are the ones printed at the bottom of the subject's pages (version 10.1): the PDF page number is one higher. Keep the PDF open next to this page: this course explains the subject, it does not replace it. The compiler messages and measurements quoted come from Apple clang 21 on macOS (<code class="inline">c++ -std=c++98 -Wall -Wextra -Werror</code>); g++ on your school machine may word them differently: to check.</p></div>
+    <div class="callout"><span class="bulb">🧠</span><p>The subject devotes a chapter to AI (p. 7-8): reason first, do not ask for ready-made answers, be able to explain everything in your defense. This course explains the notions and the traps; writing the code of your files is up to you.</p></div>
+  </section>
+
+  <section id="map">
+    <div class="sec-head reveal"><span class="sec-num">02</span><h2>The module <span class="accent">map</span></h2></div>
+    <div class="map">
+      <div class="map-item"><span class="ex">ex00</span><div><h4>Easy find</h4><p>A function template. Files (p. 9): <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">easyfind.{h, hpp}</code> and, optionally, <code class="inline">easyfind.tpp</code>.</p></div></div>
+      <div class="map-item"><span class="ex">ex01</span><div><h4>Span</h4><p>A class that stores at most N integers. Files (p. 10): <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">Span.{h, hpp}</code>, <code class="inline">Span.cpp</code>.</p></div></div>
+      <div class="map-item"><span class="ex">ex02</span><div><h4>Mutated abomination</h4><p>An iterable stack. Files (p. 12): <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">MutantStack.{h, hpp}</code> and, optionally, <code class="inline">MutantStack.tpp</code>.</p></div></div>
+      <div class="map-item"><span class="ex">Defense</span><div><h4>Small modification</h4><p>During the evaluation you may be asked for a change that takes a few minutes: a behavior, a display, a few lines (p. 14).</p></div></div>
+    </div>
+    <p class="body" style="margin-top:18px">Each exercise lives in its own directory, <code class="inline">ex00/</code>, <code class="inline">ex01/</code>, <code class="inline">ex02/</code> (p. 3). The three exercises say "Forbidden: None" (p. 9, 10, 12): no exercise-specific prohibition, but the rules below still apply.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Rule</th><th>What the subject says</th><th>Page</th></tr></thead>
+        <tbody>
+          <tr><td>Compilation</td><td><code class="inline">c++</code> with <code class="inline">-Wall -Wextra -Werror</code>; the code must also compile with <code class="inline">-std=c++98</code>.</td><td>p. 3</td></tr>
+          <tr><td>Forbidden functions</td><td><code class="inline">*printf()</code>, <code class="inline">*alloc()</code> and <code class="inline">free()</code>: grade 0. C++11 (and derived forms) and Boost are forbidden.</td><td>p. 3</td></tr>
+          <tr><td>File names</td><td>Files holding a class are named after the class: <code class="inline">ClassName.hpp</code> or <code class="inline">.h</code>, <code class="inline">ClassName.cpp</code>, or <code class="inline">ClassName.tpp</code>.</td><td>p. 3</td></tr>
+          <tr><td>Output</td><td>Unless specified otherwise, every message ends with a newline and goes to the standard output.</td><td>p. 3</td></tr>
+          <tr><td><code class="inline">using namespace</code>, <code class="inline">friend</code></td><td>Forbidden unless stated otherwise: grade -42.</td><td>p. 4</td></tr>
+          <tr><td>STL</td><td>Allowed only in modules 08 and 09 (containers and algorithms). Before that, grade -42.</td><td>p. 4</td></tr>
+          <tr><td>Memory</td><td>Every <code class="inline">new</code> must be matched: no leaks.</td><td>p. 4</td></tr>
+          <tr><td>Canonical form</td><td>Classes in Orthodox Canonical Form, from module 02 to module 09, unless stated otherwise.</td><td>p. 4</td></tr>
+          <tr><td>Code in a header</td><td>Any function implementation in a header file, except function templates, means 0 for the exercise.</td><td>p. 4</td></tr>
+          <tr><td>Self-contained headers</td><td>Each header includes its dependencies and has include guards, otherwise grade 0.</td><td>p. 4</td></tr>
+          <tr><td>Makefile</td><td>The same rules as in C.</td><td>p. 4</td></tr>
+          <tr><td>Containers and algorithms</td><td>"You must use the STL — especially the Containers […] and the Algorithms (defined in header &lt;algorithm&gt;) — whenever they are appropriate"; otherwise a very bad grade even if the code works.</td><td>p. 6</td></tr>
+          <tr><td>Templates</td><td>Defined in the headers, or declared in the headers and implemented in <code class="inline">.tpp</code> files. The headers are mandatory, the <code class="inline">.tpp</code> files optional.</td><td>p. 6</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><span class="bulb">💡</span><p><b>Where to put template code.</b> The rule on p. 4 ("implementation in a header = 0") exempts function templates, and the subject allows a <code class="inline">.tpp</code> included by the header (p. 6). For <code class="inline">Span</code>, the subject asks for a <code class="inline">Span.cpp</code> (p. 10): ordinary functions go there; but the member function template that adds a range has to stay in <code class="inline">Span.hpp</code> (verified: a template body in the <code class="inline">.cpp</code> gives a <code class="inline">Undefined symbols</code> link error). <code class="inline">MutantStack</code> is a class template: its member functions are defined in the header or the <code class="inline">.tpp</code>; check with your evaluator if in doubt.</p></div>
+    <div class="callout"><span class="bulb">🧰</span><p><b>The p. 6 rule, in practice.</b> For every small task (searching, finding the minimum, sorting, counting, copying a range), ask yourself whether there is a container member function or an algorithm that does it. What you write by hand when an algorithm exists is exactly what the subject penalizes. Keep your experiments: you will have to justify every choice in your defense.</p></div>
+  </section>
+
+  <section id="stl">
+    <div class="sec-head reveal"><span class="sec-num">03</span><h2>The STL, <span class="accent">what you need to know</span></h2></div>
+    <p class="body">The STL (<i>Standard Template Library</i>) boils down to three ideas: <b>containers</b> that store, <b>iterators</b> that designate elements, and <b>algorithms</b> that work on ranges of iterators without knowing which container is behind them. The next module's course, <a href="/en/cpp09/">CPP09</a>, goes through the overview of the containers (<code class="inline">map</code>, <code class="inline">stack</code>...); here, only what these three exercises use.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Containers and adaptors</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Type</th><th>What it is</th><th>Iterators</th><th>To remember here</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">std::vector&lt;T&gt;</code></td><td>Dynamic array.</td><td>Random access</td><td><code class="inline">push_back</code>, <code class="inline">insert(pos, first, last)</code> which takes a range, <code class="inline">std::sort</code> directly.</td></tr>
+          <tr><td><code class="inline">std::list&lt;T&gt;</code></td><td>Doubly linked list.</td><td>Bidirectional</td><td>No index: <code class="inline">l.begin() + 2</code> does not compile (verified), and neither does <code class="inline">std::sort</code> (verified); the list has its own <code class="inline">sort()</code> member function.</td></tr>
+          <tr><td><code class="inline">std::deque&lt;T&gt;</code></td><td>Double-ended queue.</td><td>Random access</td><td>Default underlying container of <code class="inline">stack</code> and <code class="inline">queue</code> (verified).</td></tr>
+          <tr><td><code class="inline">std::stack&lt;T, C&gt;</code></td><td>An <b>adaptor</b>: a stack built on top of a container <code class="inline">C</code> (<code class="inline">std::deque&lt;T&gt;</code> by default).</td><td>None</td><td><code class="inline">push</code>, <code class="inline">top</code>, <code class="inline">pop</code> (returns nothing), <code class="inline">empty</code>, <code class="inline">size</code>. The container is kept in a <b>protected</b> member named <code class="inline">c</code>: from outside, <code class="inline">s.c</code> gives <code class="inline">'c' is a protected member of 'std::stack&lt;int&gt;'</code> (verified).</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Iterators</h3>
+    <p class="body">An iterator is an object that <b>designates an element</b> of a container and that you can move: you read it with <code class="inline">*it</code>, you advance it with <code class="inline">++it</code>. A pointer <code class="inline">int *</code> is a special case (<code class="inline">std::find(a, a + 5, 3)</code> works on a C array, verified). Containers give you two of them, forming a <b>half-open range</b>:</p>
+    <ul class="body" style="margin:0 0 12px 1.2em">
+      <li><code class="inline">begin()</code> designates the first element;</li>
+      <li><code class="inline">end()</code> designates the position <b>just after the last one</b>. You never dereference it: it is the "end / not found" value of search functions. Empty container: <code class="inline">begin() == end()</code>.</li>
+    </ul>
+    <p class="body">Not all iterators can do everything. What you can ask of them sorts them into categories, from the simplest to the most powerful:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Category</th><th>What you can do</th><th>Who has them</th></tr></thead>
+        <tbody>
+          <tr><td>Input (read)</td><td><code class="inline">*it</code>, <code class="inline">++it</code>, <code class="inline">==</code>: a single pass.</td><td>The minimum <code class="inline">std::find</code> asks for.</td></tr>
+          <tr><td>Forward</td><td>Same, with several passes.</td><td>Nothing in this module.</td></tr>
+          <tr><td>Bidirectional</td><td>Plus <code class="inline">--it</code>.</td><td><code class="inline">list</code> (and <code class="inline">set</code>, <code class="inline">map</code>).</td></tr>
+          <tr><td>Random access</td><td>Plus <code class="inline">it + n</code>, <code class="inline">it - it</code>, <code class="inline">&lt;</code>.</td><td><code class="inline">vector</code>, <code class="inline">deque</code>, pointers. Required by <code class="inline">std::sort</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body">Two variants to know. On a <code class="inline">const</code> container, <code class="inline">begin()</code> returns a <b><code class="inline">const_iterator</code></b>: you can read, not write (<code class="inline">*it = 5</code> gives <code class="inline">cannot assign to return value because function 'operator*' returns a const value</code>, verified). And <code class="inline">rbegin()</code> / <code class="inline">rend()</code> give <b><code class="inline">reverse_iterator</code></b>s that walk backwards: with 1, 2, 3, they print <code class="inline">3 2 1</code> (verified).</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The algorithms you will need</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Algorithm</th><th>What it does</th><th>Good to know</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">std::find(first, last, v)</code><br><span class="body">&lt;algorithm&gt;</span></td><td>Looks for the first occurrence of <code class="inline">v</code> in <code class="inline">[first, last)</code>.</td><td>Returns an iterator to it, or <code class="inline">last</code> if absent. Compares with <code class="inline">==</code>, one element after the other.</td></tr>
+          <tr><td><code class="inline">std::min_element</code>, <code class="inline">std::max_element</code><br><span class="body">&lt;algorithm&gt;</span></td><td>Find the smallest / the largest element of a range.</td><td>They return an <b>iterator</b>, not the value: you have to dereference it. Empty range: they return <code class="inline">last</code> (verified). If the largest value appears several times, <code class="inline">max_element</code> designates the first (verified).</td></tr>
+          <tr><td><code class="inline">std::sort(first, last)</code><br><span class="body">&lt;algorithm&gt;</span></td><td>Sorts a range in place.</td><td>Random access iterators (so not on a <code class="inline">list</code>).</td></tr>
+          <tr><td><code class="inline">std::adjacent_difference(first, last, out)</code><br><span class="body">&lt;numeric&gt;</span></td><td>Writes into <code class="inline">out</code> the difference between each element and the previous one.</td><td>The first slot of <code class="inline">out</code> is just a copy of the first element: the gaps start at the second. The subtraction is done in the element type (see overflow, ex01). The subject talks about the algorithms of <code class="inline">&lt;algorithm&gt;</code> (p. 6): another header is something to check with your evaluator.</td></tr>
+          <tr><td><code class="inline">std::distance(first, last)</code><br><span class="body">&lt;iterator&gt;</span></td><td>Counts the steps between two iterators.</td><td>Direct on random access; on a <code class="inline">list</code>, it walks node by node.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Why <code class="inline">typename</code>?</h3>
+    <p class="body">In a template, <code class="inline">T::iterator</code> is a <b>dependent name</b>: until <code class="inline">T</code> is known, the compiler cannot tell whether <code class="inline">iterator</code> is a type or a value (a static member, for instance). It assumes a value. To say "this is a type", put <code class="inline">typename</code> in front:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">example.cpp · a dependent name</span></div>
+<pre><span class="k">template</span> &lt;<span class="k">typename</span> <span class="ty">T</span>&gt;
+<span class="ty">void</span> <span class="fn">f</span>(<span class="ty">T</span> &amp;c)
+{
+	<span class="k">typename</span> <span class="ty">T</span>::<span class="ty">iterator</span> it = c.<span class="fn">begin</span>();   <span class="cm">// OK</span>
+	<span class="cm">// T::iterator it = c.begin();   -&gt; error: missing 'typename' prior to dependent type name 'T::iterator'</span>
+}</pre>
+    </div>
+    <p class="body">This also applies to the <code class="inline">typedef</code>s of a class template and to a return type. In a return type, clang in C++98 only gives a warning ("is a C++20 extension"), which <code class="inline">-Werror</code> turns into an error: do not count on it, and put <code class="inline">typename</code> everywhere it belongs.</p>
+  </section>
+
+  <section id="ex00">
+    <div class="sec-head reveal"><span class="sec-num">04</span><h2>ex00 · <span class="accent">Easy find</span><small>"Easy find" (subject, p. 9)</small></h2></div>
+    <p class="body"><b>In plain words.</b> Write a <b>function template</b> <code class="inline">easyfind</code> that accepts a type <code class="inline">T</code> and takes two parameters: a first one of type <code class="inline">T</code>, a second one that is an integer (p. 9). <code class="inline">T</code> is a container of integers; the function looks for the <b>first occurrence</b> of the second parameter in the first. If it finds none, the subject leaves you the choice: throw an exception <b>or</b> return an error value, taking inspiration from "how standard containers behave". You do not have to handle associative containers, and you must write and turn in your own tests.</p>
+    <p class="body"><b>Files to submit (p. 9):</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">easyfind.{h, hpp}</code> and, optionally, <code class="inline">easyfind.tpp</code>, in <code class="inline">ex00/</code>.</p>
+
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex00/easyfind.hpp · skeleton</span></div>
+<pre><span class="op">#ifndef</span> <span class="ty">EASYFIND_HPP</span>
+<span class="op">#define</span> <span class="ty">EASYFIND_HPP</span>
+
+<span class="op">#include</span> <span class="st">&lt;algorithm&gt;</span>
+
+<span class="k">template</span> &lt;<span class="k">typename</span> <span class="ty">T</span>&gt;
+<span class="k">typename</span> <span class="ty">T</span>::<span class="ty">iterator</span>       <span class="fn">easyfind</span>(<span class="ty">T</span> &amp;container, <span class="ty">int</span> value);
+
+<span class="k">template</span> &lt;<span class="k">typename</span> <span class="ty">T</span>&gt;
+<span class="k">typename</span> <span class="ty">T</span>::<span class="ty">const_iterator</span> <span class="fn">easyfind</span>(<span class="k">const</span> <span class="ty">T</span> &amp;container, <span class="ty">int</span> value);
+
+<span class="op">#include</span> <span class="st">"easyfind.tpp"</span>   <span class="cm">// optional: the definitions can also stay here</span>
+
+<span class="op">#endif</span></pre>
+    </div>
+    <p class="body">Only the name <code class="inline">easyfind</code>, the type <code class="inline">T</code> and the integer parameter come from the subject; the parameter names and the return type are free. The two declarations are explained below.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The search is already written: <code class="inline">std::find</code></h3>
+    <p class="body">This is exactly what p. 6 expects: do not write a loop when an algorithm exists. Here is the idea on a concrete container:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">example.cpp · std::find</span></div>
+<pre><span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">int</span>&gt;::<span class="ty">iterator</span> it = <span class="ty">std</span>::<span class="fn">find</span>(v.<span class="fn">begin</span>(), v.<span class="fn">end</span>(), <span class="nm">3</span>);   <span class="cm">// &lt;algorithm&gt;</span>
+<span class="k">if</span> (it == v.<span class="fn">end</span>())
+	<span class="cm">// 3 is not in v</span></pre>
+    </div>
+    <p class="body"><code class="inline">std::find</code> compares each element with <code class="inline">==</code> starting from <code class="inline">begin()</code>, stops at the first equal one, and returns <code class="inline">end()</code> if nothing matches. With a test type that counts its comparisons: <code class="inline">[1, 2, 3, 4, 5]</code> and the value 3 give 3 comparisons; an absent value gives 5, one per element (verified). The demo below shows it step by step.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The decisions to make</h3>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>What to return when found?</b> An <b>iterator</b>, not the value or a boolean: you already know the value (it is what you were looking for); what the caller lacks is <em>where</em> it is. With the iterator, the caller reads, modifies (<code class="inline">*it = 300</code>) or computes the position. The return type is <code class="inline">typename T::iterator</code>.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>What to do when it is not found?</b> The subject leaves the choice. <b>Returning <code class="inline">end()</code></b> is what the standard search functions do: the caller tests <code class="inline">it == c.end()</code> (and never dereferences <code class="inline">end()</code>). <b>Throwing an exception</b> (a class from <code class="inline">&lt;stdexcept&gt;</code> such as <code class="inline">std::out_of_range</code>, or your own class derived from <code class="inline">std::exception</code>) forces the caller to think about it, but "absent" is hardly exceptional for a search. Pick one, and be ready to defend your choice.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>What about a <code class="inline">const</code> container?</b> With a single <code class="inline">T &amp;</code> version, a <code class="inline">const std::vector&lt;int&gt;</code> gives <code class="inline">T = const std::vector&lt;int&gt;</code>; <code class="inline">std::find</code> then returns a <code class="inline">const_iterator</code> that the return type cannot hold (verified: <code class="inline">no viable conversion from returned value of type '__wrap_iter&lt;const int *&gt;'</code>). Hence the second declaration: <code class="inline">const T &amp;</code> and <code class="inline">typename T::const_iterator</code>.</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>The first parameter is a reference.</b> The subject says "of type <code class="inline">T</code>"; if you take it by value, you search a <b>copy</b>, destroyed on exit, and the returned iterator points to freed memory: AddressSanitizer reports a <code class="inline">heap-use-after-free</code> as soon as you read it (verified).</span></div>
+    </div>
+    <p class="body"><b>Associative containers.</b> The subject exempts you from associative containers (p. 9): with a <code class="inline">std::map&lt;int, int&gt;</code>, <code class="inline">std::find</code> compares a pair with an integer and does not compile (verified). Your <code class="inline">main</code> does not have to try them.</p>
+
+    <div class="demo" data-demo="cpp08-easyfind">
+      <div class="demo-static">
+        <p class="body">Demo: a container of integers (<code class="inline">vector</code>, <code class="inline">list</code> or <code class="inline">deque</code>), a value to look for, and <code class="inline">std::find</code> run one comparison at a time. Your choice: easyfind returns <code class="inline">end()</code> or throws an exception when the value is absent. Control cases:</p>
+        <p class="body"><code class="inline">[1, 2, 3, 4, 5]</code>, search <code class="inline">3</code>: found at position 2 (3<sup>rd</sup> element), 3 comparisons.</p>
+        <p class="body"><code class="inline">[5, 3, 5]</code>, search <code class="inline">5</code>: first occurrence, position 0 (1 comparison).</p>
+        <p class="body"><code class="inline">[]</code>, search <code class="inline">1</code>: <code class="inline">begin() == end()</code>, so <code class="inline">end()</code> (or the exception, depending on the strategy). <code class="inline">[1, 2, 3]</code>, search <code class="inline">42</code>: <code class="inline">end()</code> after 3 comparisons.</p>
+        <p class="body">On a <code class="inline">list</code>, the position is computed with <code class="inline">std::distance</code>: there is no index.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"std::find walks the container, easyfind decides what to do with the result","kindLabel":"Container","stratLabel":"If the value is absent, easyfind...","strat0":"returns end() (like the standard containers)","strat1":"throws an exception (std::out_of_range)","contentLabel":"Contents: integers separated by spaces (12 at most)","valueLabel":"Value to look for","presetsTitle":"Ready-made cases","presetLabel":"{type} {list}, search {v}","step":"Step (one comparison)","all":"Run all","restart":"Restart","cellsTitle":"The container: it starts at begin() and moves toward end()","noteRandom":"Random access: each slot has an index, and it - c.begin() gives the position at once.","noteList":"std::list: no index, you move node by node. The position is computed with std::distance(c.begin(), it), which walks the path again from begin().","logTitle":"What std::find does","logEmpty":"Nothing yet.","hint":"Press \"Step\": std::find compares *it with the value to look for, then advances it.","lCmp":"Comparison {n}: *it is {x}, we look for {v}: {res}.","resEq":"equal, std::find stops and returns it","resNe":"different, it advances","lEnd":"it == end(): the whole range has been walked, {v} is not in the container.","cmpLabel":"Comparisons: {n}","found":"Found: it designates position {i} (element #{n}), the first occurrence of {v}.","posRandom":"Position: it - c.begin() = {i} (random access).","posList":"Position: std::distance(c.begin(), it) = {i} (the list has no index).","retFound":"it → position {i}","stratFound":"easyfind returns this iterator: the caller reads *it, modifies it, or computes the position.","missing":"Absent: {v} is not in the container, std::find returns the end of the range, end().","retEnd":"end()","retThrow":"throw std::out_of_range","stratEnd":"easyfind returns end(): the caller must test it == c.end() before dereferencing.","stratThrow":"easyfind throws std::out_of_range: the caller catches it with try / catch.","errItem":"\"{tok}\" is not a valid integer (between {min} and {max}).","errCount":"The contents have too many elements: the demo accepts {max} at most.","errValue":"The value to look for must be an integer between {min} and {max}."}</script>
+    </div>
+
+    <div class="callout"><span class="bulb">🧪</span><p><b>What your <code class="inline">main</code> should test.</b> The subject gives neither a <code class="inline">main</code> nor an output to compare: your tests have to prove that everything works. A <code class="inline">vector</code>, a <code class="inline">list</code> and a <code class="inline">deque</code>; a value at the start, in the middle, at the end; a value present <b>twice</b> (the first one must come out); an absent value; an empty container; a modification through the returned iterator; a <code class="inline">const</code> container. Print the position with <code class="inline">std::distance(c.begin(), it)</code>.</p></div>
+  </section>
+
+  <section id="ex01">
+    <div class="sec-head reveal"><span class="sec-num">05</span><h2>ex01 · <span class="accent">Span</span><small>"Span" (subject, p. 10)</small></h2></div>
+    <p class="body"><b>In plain words.</b> A <code class="inline">Span</code> class that stores <b>at most N integers</b> (p. 10). N is an <code class="inline">unsigned int</code> and it is the <b>only</b> parameter of the constructor. The member function <code class="inline">addNumber()</code> adds one number; adding when there are already N must <b>throw an exception</b>. <code class="inline">shortestSpan()</code> and <code class="inline">longestSpan()</code> return the shortest and the longest gap ("distance") between all the stored numbers; with zero or only one number, no gap exists: exception. You have to test with <b>at least 10,000 numbers</b> (p. 10). Finally (p. 11), filling a <code class="inline">Span</code> with a <b>range of iterators</b> must be possible in a single call: the name of the function is not imposed. Neither is the exception type: a <code class="inline">&lt;stdexcept&gt;</code> class (<code class="inline">std::runtime_error</code>...) or your own class derived from <code class="inline">std::exception</code> (module 05).</p>
+    <p class="body"><b>Files to submit (p. 10):</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">Span.{h, hpp}</code>, <code class="inline">Span.cpp</code>, in <code class="inline">ex01/</code>.</p>
+
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex01/Span.hpp · skeleton</span></div>
+<pre><span class="k">class</span> <span class="ty">Span</span>
+{
+	<span class="k">private</span>:
+		<span class="k">unsigned</span> <span class="ty">int</span>		_capacity;     <span class="cm">// N</span>
+		<span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">int</span>&gt;	_numbers;      <span class="cm">// the container is your choice</span>
+
+	<span class="k">public</span>:
+		<span class="ty">Span</span>();                              <span class="cm">// canonical form (p. 4)</span>
+		<span class="ty">Span</span>(<span class="k">unsigned</span> <span class="ty">int</span> n);
+		<span class="ty">Span</span>(<span class="k">const</span> <span class="ty">Span</span> &amp;other);
+		<span class="ty">Span</span> &amp;<span class="k">operator</span>=(<span class="k">const</span> <span class="ty">Span</span> &amp;other);
+		~<span class="ty">Span</span>();
+
+		<span class="ty">void</span>			<span class="fn">addNumber</span>(<span class="ty">int</span> n);
+		<span class="k">unsigned</span> <span class="ty">int</span>	<span class="fn">shortestSpan</span>() <span class="k">const</span>;
+		<span class="k">unsigned</span> <span class="ty">int</span>	<span class="fn">longestSpan</span>() <span class="k">const</span>;
+
+		<span class="k">template</span> &lt;<span class="k">typename</span> <span class="ty">It</span>&gt;
+		<span class="ty">void</span>			<span class="fn">addRange</span>(<span class="ty">It</span> first, <span class="ty">It</span> last);   <span class="cm">// free name</span>
+};</pre>
+    </div>
+    <p class="body">Include guards and <code class="inline">#include</code>s (<code class="inline">&lt;vector&gt;</code> here) are left out for readability: the header must be self-contained (p. 4). Only <code class="inline">Span</code>, <code class="inline">addNumber</code>, <code class="inline">shortestSpan</code>, <code class="inline">longestSpan</code> and the constructor taking an <code class="inline">unsigned int</code> come from the subject. The default constructor comes from the canonical form (p. 4): the subject's "only parameter" applies to the constructor that takes N. The return type of the two gaps, the internal container and the name of the range function are choices of this course (see below).</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The expected result</h3>
+    <p class="body">The subject gives a <code class="inline">main</code> and its output (p. 11). The numbers added are <code class="inline">6</code>, <code class="inline">3</code>, <code class="inline">17</code>, <code class="inline">9</code>, <code class="inline">11</code> in a <code class="inline">Span(5)</code>:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">subject's main (p. 11) · end</span></div>
+<pre><span class="ty">std</span>::cout &lt;&lt; sp.<span class="fn">shortestSpan</span>() &lt;&lt; <span class="ty">std</span>::endl;
+<span class="ty">std</span>::cout &lt;&lt; sp.<span class="fn">longestSpan</span>() &lt;&lt; <span class="ty">std</span>::endl;</pre>
+    </div>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">announced output (p. 11)</span></div>
+<pre>2
+14</pre>
+    </div>
+    <p class="body">One consequence of the subject's <code class="inline">main</code>: it writes <code class="inline">Span sp = Span(5);</code>. In C++98, this form requires an <b>accessible</b> copy constructor, even if the compiler avoids the copy: with a private copy constructor, clang answers <code class="inline">calling a private constructor of class</code> (verified). Fortunately, the canonical form makes you write one.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Which container for the numbers?</h3>
+    <p class="body">The subject does not say. A <code class="inline">std::vector&lt;int&gt;</code> is the natural pick: append at the end, easy copy, direct sort, <code class="inline">insert</code> of a range. A <code class="inline">std::list</code> works but cannot be sorted with <code class="inline">std::sort</code>. Be wary of a <code class="inline">std::set&lt;int&gt;</code>: it sorts by itself, but it <b>loses duplicates</b> (two insertions of 5 give <code class="inline">size() == 1</code>, verified), and the shortest gap of <code class="inline">5 5</code> must be 0, not an exception.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The two gaps</h3>
+    <div class="steps">
+      <div class="step on"><span class="n">L</span><span class="txt"><b><code class="inline">longestSpan</code>: maximum minus minimum.</b> The longest gap is always between the smallest and the largest number. <code class="inline">std::min_element</code> and <code class="inline">std::max_element</code> return iterators (to dereference), one pass each: <b>O(n)</b>, no sorting.</span></div>
+      <div class="step on"><span class="n">S</span><span class="txt"><b><code class="inline">shortestSpan</code>: sort, then compare neighbors.</b> In a sorted list, the closest pair is necessarily made of two neighbors: if a &lt; b &lt; c, then c − a is bigger than b − a. So it is enough to sort <b>a copy</b> (<b>O(n log n)</b>) and then look for the smallest gap between consecutive elements. <code class="inline">std::adjacent_difference</code> computes them (the first slot is a copy of the first element: skip it). Duplicates: <code class="inline">5 5</code> gives a gap of 0.</span></div>
+    </div>
+    <p class="body"><b>Why a copy, not the member container?</b> First because <code class="inline">shortestSpan()</code> is <code class="inline">const</code>: sorting a member inside a <code class="inline">const</code> function does not compile (<code class="inline">read-only variable is not assignable</code>, verified). Then because sorting the container destroys the insertion order from the very first call.</p>
+    <p class="body"><b>Why not two nested loops?</b> Comparing all pairs is <b>O(n²)</b>. Measured on a Mac, without optimization (<code class="inline">c++</code> without <code class="inline">-O</code>), with random numbers: about 0.4 s for 10,000 numbers, 1.7 s for 20,000, 41 s for 100,000, against less than 3 ms with a sort in all three cases (orders of magnitude, your machine will give other figures). The subject has you test with 10,000 numbers and more (p. 10): this is where the difference shows.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The return type and overflow</h3>
+    <p class="body">The subject does not fix the return type of the gaps. A gap is a distance, so never negative: <code class="inline">unsigned int</code> is a natural choice. Above all, the trap is elsewhere: with numbers spanning the whole <code class="inline">int</code> range, <code class="inline">INT_MAX - INT_MIN</code> is <b>4294967295</b>, which does not fit in an <code class="inline">int</code>. Here is what the variants give (on 64-bit macOS, where <code class="inline">long</code> is 8 bytes; program with <code class="inline">INT_MIN</code> and <code class="inline">INT_MAX</code>):</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Computation</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Return <code class="inline">int</code>, subtraction in <code class="inline">int</code></td><td><code class="inline">-1</code>: signed integer overflow, undefined behavior; <code class="inline">-fsanitize=undefined</code> reports it: <code class="inline">signed integer overflow: 2147483647 - -2147483648 cannot be represented in type 'int'</code>.</td></tr>
+          <tr><td>Return <code class="inline">long</code>, but subtraction done in <code class="inline">int</code></td><td><code class="inline">-1</code> too: the overflow happens before the conversion.</td></tr>
+          <tr><td>Subtraction in <code class="inline">unsigned int</code> (both operands converted before subtracting), return <code class="inline">unsigned int</code></td><td><code class="inline">4294967295</code>: unsigned arithmetic is defined, and max ≥ min guarantees a correct result.</td></tr>
+          <tr><td>Operands converted to <code class="inline">long</code> before subtracting, return <code class="inline">long</code></td><td><code class="inline">4294967295</code> on this system; on a platform where <code class="inline">long</code> is 32 bits, it would no longer hold: to check. (<code class="inline">long long</code> is new in C++11: avoid it in this module, p. 3.)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body">Same thing for <code class="inline">shortestSpan</code> (two sorted neighbors can also be more than <code class="inline">INT_MAX</code> apart) and for <code class="inline">std::adjacent_difference</code>: it subtracts in the element type, and the same <code class="inline">int</code> overflow is reported with <code class="inline">-fsanitize=undefined</code> (verified). If you use it, keep in mind that the extreme result is not guaranteed.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Adding a range of iterators</h3>
+    <p class="body">The subject suggests studying the containers: several of their member functions receive a range of iterators to add a sequence of elements (p. 11). Your function does the same: it is a <b>member function template</b>, with the iterator type as a parameter, so the same code accepts the iterators of a <code class="inline">vector</code>, of a <code class="inline">list</code>, or plain pointers into a C array (verified with all three). Its body goes in <code class="inline">Span.hpp</code>, not in <code class="inline">Span.cpp</code> (see the map).</p>
+    <p class="body">The point that matters: <b>check the capacity before inserting</b>. The size of the range comes from <code class="inline">std::distance(first, last)</code>; the exception must go out <b>before</b> the container is touched, and the insertion then happens in one go (<code class="inline">insert</code> accepts a range). If you loop on <code class="inline">addNumber</code> instead, a range that is too big fills the <code class="inline">Span</code> up to N, then throws: part of the numbers is already in (verified: 3 added to a <code class="inline">Span</code> of capacity 5 that already held 2, then the exception, size 5). <code class="inline">std::distance</code> returns a <b>signed</b> type: convert it explicitly before comparing it with a size, otherwise <code class="inline">-Wsign-compare</code> becomes an error with <code class="inline">-Werror</code>.</p>
+
+    <div class="demo" data-demo="cpp08-span">
+      <div class="demo-static">
+        <p class="body">Demo: a <code class="inline">Span</code> of capacity N, with <code class="inline">addNumber</code>, adding a range (pasted list or 10,000 random numbers), the two gaps, the sorted copy, and the exceptions. Control cases:</p>
+        <p class="body"><code class="inline">Span(5)</code> with <code class="inline">6 3 17 9 11</code>: <code class="inline">shortestSpan()</code> = <code class="inline">2</code> (between 9 and 11), <code class="inline">longestSpan()</code> = <code class="inline">14</code> (between 3 and 17). A 6th addition: "full" exception.</p>
+        <p class="body">0 or 1 number: exception for both gaps. <code class="inline">5 5</code>: <code class="inline">shortestSpan()</code> = <code class="inline">0</code>.</p>
+        <p class="body">A range of 4 numbers into a <code class="inline">Span(5)</code> that already holds 2: exception, nothing is inserted, the <code class="inline">Span</code> is unchanged.</p>
+        <p class="body"><code class="inline">-2147483648</code> and <code class="inline">2147483647</code>: <code class="inline">longestSpan()</code> = <code class="inline">4294967295</code> (<code class="inline">unsigned int</code> return, subtraction in <code class="inline">unsigned int</code>).</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"A Span: add, then measure","capLabel":"Capacity N (integer from 0 to 100000)","create":"Span sp(N): new empty Span","numLabel":"Number to add","add":"sp.addNumber(x)","rangeLabel":"Range: integers separated by spaces (200 at most)","addRange":"sp.addRange(first, last) with this list","addRandom":"sp.addRange(first, last) with {n} random numbers","randomCountText":"10,000","presetsTitle":"Ready-made cases","p1":"Subject: Span(5) with 6 3 17 9 11","p2":"Duplicates: Span(2) with 5 5","p3":"Range too big: Span(5) with 1 and 50, range 7 8 9 10","p4":"Extremes: INT_MIN and INT_MAX","p5":"A single number: Span(3) with 42","storedTitle":"Stored numbers (insertion order)","gauge":"{size} / {cap}","more":"... and {k} more","none":"(no numbers)","logTitle":"Calls made","logEmpty":"Nothing yet.","hint":"Add some numbers, then ask for a gap.","hintPreset":"Span prepared. Query it with shortestSpan() and longestSpan(), add a number, or send the pasted range.","lPreset":"Prepared case: capacity {cap}, size {n}.","lCreate":"Span sp({cap}): empty, capacity {cap}.","lAdd":"sp.addNumber({x}): ok ({size}/{cap}).","lAddEx":"sp.addNumber({x}): exception, the Span is full.","lRange":"sp.addRange(first, last), range size {k}: ok ({size}/{cap}).","lRangeEx":"sp.addRange(first, last), range size {k}: exception, nothing is inserted.","lFew":"sp.{fn}(): exception, at least two numbers are needed (the Span has {size}).","lResult":"sp.{fn}() returns {v}.","okAdd":"{x} added: the Span holds {size} of {cap}.","exFull":"Exception thrown: the Span is full ({size} of {cap}), nothing is added.","okRange":"Range added (size {k}): the Span holds {size} of {cap}.","exRange":"Exception thrown: the range has a size of {k}, but the remaining room is {room} ({size} of {cap}). Nothing is inserted: the Span is unchanged.","exFew":"Exception thrown: at least two numbers are needed to measure a gap (the Span holds {size}).","pairShort":"The two closest numbers: {a} and {b}, gap {v}.","pairLong":"The smallest number is {a}, the largest is {b}: gap {v}.","sortedLabel":"Sorted copy:","noteShort":"A copy is sorted (O(n log n)), then the smallest gap between neighbors is searched: the Span keeps its insertion order.","noteLong":"min_element and max_element, then max − min: O(n), no sorting.","ovNote":"This result exceeds INT_MAX: with an int return and a subtraction in int, the computation would overflow (undefined behavior; clang gave -1). Here, the subtraction is done in unsigned int.","errCap":"N must be an integer between 0 and {max} (demo limit; in C++ it is an unsigned int).","errNum":"The number must be an integer between {min} and {max}.","errRangeEmpty":"Paste at least one number into the range.","errRangeCount":"The range has too many numbers: the demo accepts {max} at most (the random numbers button adds more).","errRangeItem":"\"{tok}\" is not a valid integer (between {min} and {imax})."}</script>
+    </div>
+
+    <div class="callout"><span class="bulb">🧪</span><p><b>What your <code class="inline">main</code> should test.</b> The subject's <code class="inline">main</code> (<code class="inline">2</code> then <code class="inline">14</code>); a sixth <code class="inline">addNumber</code> in a <code class="inline">Span(5)</code>; zero, then a single number; duplicates; <code class="inline">INT_MIN</code> and <code class="inline">INT_MAX</code>; a range coming from a <code class="inline">vector</code>, a <code class="inline">list</code> and a C array; a range that is too big, then check that nothing was inserted; at least 10,000 numbers (20,000 or more, to see whether it drags), and random numbers whose <code class="inline">shortestSpan</code> you compare with a brute-force search written <em>in your test only</em>; a copy and an assignment that are independent of the original.</p></div>
+  </section>
+
+  <section id="ex02">
+    <div class="sec-head reveal"><span class="sec-num">06</span><h2>ex02 · <span class="accent">MutantStack</span><small>"Mutated abomination" (subject, p. 12)</small></h2></div>
+    <p class="body"><b>In plain words.</b> <code class="inline">std::stack</code> is one of the only STL containers that is <b>not iterable</b> (p. 12). The subject asks you to fix that: write a <code class="inline">MutantStack</code> class, "implemented in terms of a std::stack", that offers <b>all the member functions</b> of <code class="inline">std::stack</code> plus one feature: <b>iterators</b>. You write and turn in your own tests.</p>
+    <p class="body"><b>Files to submit (p. 12):</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">MutantStack.{h, hpp}</code> and, optionally, <code class="inline">MutantStack.tpp</code>, in <code class="inline">ex02/</code>.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The idea: the container is already there, hidden</h3>
+    <p class="body">A <code class="inline">std::stack</code> invents nothing: it is an adaptor that keeps its elements in an underlying container (a <code class="inline">std::deque</code> by default) and only shows <code class="inline">push</code>, <code class="inline">top</code>, <code class="inline">pop</code>, <code class="inline">size</code>, <code class="inline">empty</code>. That container is a <b>protected</b> member named <code class="inline">c</code>: unreachable from outside, but reachable from a <b>derived class</b>. Hence the plan: <b>inherit</b> from <code class="inline">std::stack&lt;T, Container&gt;</code>, which gives you all the member functions for free, then <b>expose</b> the iterators of the container <code class="inline">c</code>:</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex02/MutantStack.hpp · skeleton</span></div>
+<pre><span class="k">template</span> &lt;<span class="k">typename</span> <span class="ty">T</span>, <span class="k">typename</span> <span class="ty">Container</span> = <span class="ty">std</span>::<span class="ty">deque</span>&lt;<span class="ty">T</span>&gt; &gt;
+<span class="k">class</span> <span class="ty">MutantStack</span> : <span class="k">public</span> <span class="ty">std</span>::<span class="ty">stack</span>&lt;<span class="ty">T</span>, <span class="ty">Container</span>&gt;
+{
+	<span class="k">public</span>:
+		<span class="k">typedef</span> <span class="k">typename</span> <span class="ty">Container</span>::<span class="ty">iterator</span>       <span class="ty">iterator</span>;
+		<span class="k">typedef</span> <span class="k">typename</span> <span class="ty">Container</span>::<span class="ty">const_iterator</span> <span class="ty">const_iterator</span>;
+		<span class="cm">// bonus: reverse_iterator, const_reverse_iterator</span>
+
+		<span class="ty">MutantStack</span>();
+		<span class="ty">MutantStack</span>(<span class="k">const</span> <span class="ty">MutantStack</span> &amp;other);
+		<span class="ty">MutantStack</span> &amp;<span class="k">operator</span>=(<span class="k">const</span> <span class="ty">MutantStack</span> &amp;other);
+		~<span class="ty">MutantStack</span>();
+
+		<span class="ty">iterator</span>       <span class="fn">begin</span>();
+		<span class="ty">iterator</span>       <span class="fn">end</span>();
+		<span class="ty">const_iterator</span> <span class="fn">begin</span>() <span class="k">const</span>;
+		<span class="ty">const_iterator</span> <span class="fn">end</span>() <span class="k">const</span>;
+};</pre>
+    </div>
+    <p class="body">Include guards and <code class="inline">#include</code>s (<code class="inline">&lt;stack&gt;</code> and <code class="inline">&lt;deque&gt;</code> here) are left out for readability: the header must be self-contained (p. 4). A lone <code class="inline">template &lt;typename T&gt;</code> is enough for the subject's <code class="inline">main</code> (<code class="inline">MutantStack&lt;int&gt;</code>): you can then read the container type from <code class="inline">std::stack&lt;T&gt;::container_type</code>. The second parameter above additionally lets you choose the container (try <code class="inline">std::list</code> or <code class="inline">std::vector</code>: it compiles, verified). The names <code class="inline">iterator</code>, <code class="inline">begin()</code> and <code class="inline">end()</code> are the ones the subject's <code class="inline">main</code> uses; the rest (attributes, other typedefs) is free. The body of <code class="inline">begin()</code> is short: yours to write (and see the <code class="inline">this-&gt;c</code> trap below).</p>
+    <p class="body"><b>Canonical form.</b> Like the whole module (p. 4): default constructor, copy constructor, <code class="inline">operator=</code> and destructor. In <code class="inline">operator=</code>, think about the <b>base</b>, which owns the container <code class="inline">c</code> (independent copy and assignment, verified). The subject leaves you an optional <code class="inline">.tpp</code> for the definitions (p. 12).</p>
+    <p class="body"><b>"Implemented in terms of a std::stack".</b> Inheritance is the usual reading of this sentence, because it is what gives access to the protected member <code class="inline">c</code>. Keeping a <code class="inline">std::stack</code> as a plain attribute does not work for providing iterators: from outside, <code class="inline">c</code> is unreachable (see above). If your evaluator has another reading, discuss it: to check with them.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">The expected result</h3>
+    <p class="body">The subject gives a <code class="inline">main</code> (p. 13), with a <code class="inline">//[...]</code> in the middle, where <b>you choose</b> to add whatever you want. The <code class="inline">main</code> pushes 5 and 17, prints the top, pops, prints the size, pushes 3, 5, 737, [...], 0, then iterates from <code class="inline">begin()</code> to <code class="inline">end()</code> printing each element, and ends with <code class="inline">std::stack&lt;int&gt; s(mstack);</code>. The subject's <code class="inline">++it; --it;</code> pair checks that the iterator can also step backwards (it is bidirectional). Compiled with nothing added in place of <code class="inline">[...]</code>, it prints (verified):</p>
+    <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">output of the subject's main, nothing added in place of [...]</span></div>
+<pre>17
+1
+5
+3
+5
+737
+0</pre>
+    </div>
+    <p class="body">The subject then asks you to run the same test again replacing <code class="inline">MutantStack</code> with another container, for example <code class="inline">std::list</code>, adapting the calls (<code class="inline">push</code> becomes <code class="inline">push_back</code>, <code class="inline">top</code> becomes <code class="inline">back</code>, <code class="inline">pop</code> becomes <code class="inline">pop_back</code>): <b>the two outputs must be the same</b> (p. 13). With the <code class="inline">std::list</code>, the last line has to be adapted too (a copy into a <code class="inline">std::list&lt;int&gt;</code>). Verified: the output is the same, the seven lines above.</p>
+    <p class="body"><b>The iteration order</b> goes from the <b>bottom of the stack to the top</b>: it is the order of the <code class="inline">push</code>es, and the last element printed, <code class="inline">0</code>, is the top. <code class="inline">rbegin()</code> / <code class="inline">rend()</code> do the opposite, from the top to the bottom (verified with 1, 2, 3: <code class="inline">3 2 1</code>).</p>
+    <p class="body"><b><code class="inline">std::stack&lt;int&gt; s(mstack);</code></b> must compile: <code class="inline">MutantStack&lt;int&gt;</code> <em>is</em> a <code class="inline">std::stack&lt;int&gt;</code>, so the base's copy constructor receives it (verified). But if you chose another container (<code class="inline">MutantStack&lt;int, std::list&lt;int&gt; &gt;</code>), the base type changes and this line no longer compiles (<code class="inline">no matching constructor for initialization of 'std::stack&lt;int&gt;'</code>, verified): you would have to copy into a <code class="inline">std::stack&lt;int, std::list&lt;int&gt; &gt;</code>.</p>
+
+    <div class="demo" data-demo="cpp08-mutantstack">
+      <div class="demo-static">
+        <p class="body">Demo: the same calls are made on a <code class="inline">MutantStack&lt;int&gt;</code> (whose underlying container <code class="inline">c</code>, a <code class="inline">std::deque&lt;int&gt;</code>, you can see) and on a <code class="inline">std::list&lt;int&gt;</code>. The two outputs must stay identical. Control cases:</p>
+        <p class="body">"Replay the subject's main" (without the <code class="inline">[...]</code>): output <code class="inline">17</code>, <code class="inline">1</code>, then <code class="inline">5</code>, <code class="inline">3</code>, <code class="inline">5</code>, <code class="inline">737</code>, <code class="inline">0</code>, identical on both sides. Iterating from <code class="inline">begin()</code> to <code class="inline">end()</code> goes from the bottom to the top.</p>
+        <p class="body"><code class="inline">pop()</code> or <code class="inline">top()</code> on an empty stack: undefined behavior in C++; the demo refuses the call and says so, instead of simulating a crash.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"Same calls on a MutantStack and on a std::list: same outputs?","valueLabel":"Value x for push(x)","iterate":"Iterate from begin() to end()","replay":"Replay the subject's main (without the [...])","restart":"Restart","subLeft":"Underlying container c: std::deque<int> (default). The stack keeps its elements from the bottom to the top.","subRight":"push() becomes push_back(), top() becomes back(), pop() becomes pop_back().","callsTitle":"Calls made","outTitle":"Output (stdout)","bottomTag":"bottom","topTag":"top","dirLeft":"Iterating from begin() to end() goes from the bottom of the stack to the top.","dirRight":"Iterating from begin() to end() goes from the first to the last element added.","hint":"Press a button: each call is made on both sides.","same":"The two columns show the same output. Output lines: {n}.","sameNote":"Both columns receive the same calls on the same values: the demo shows the expected behavior on each side, not your code. The real proof is to compile the subject's main twice (with your MutantStack, then with a std::list) and compare the outputs.","iterEmpty":"The two columns show the same output. The container is empty: begin() == end(), nothing is printed.","replayDone":"The subject's main is replayed: the two columns show the same output. Output lines: {n} (17, 1, then 5 3 5 737 0).","errFull":"The demo is limited to 12 elements.","errEmptyPop":"pop() on an empty stack: undefined behavior in C++. The demo refuses the call instead of simulating a crash.","errEmptyTop":"top() on an empty stack: undefined behavior in C++. The demo refuses the call instead of simulating a crash.","errValue":"x must be an integer between {min} and {max}."}</script>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">A flaw of this approach</h3>
+    <p class="body"><code class="inline">std::stack</code> has no virtual destructor. If you write <code class="inline">std::stack&lt;int&gt; *p = new MutantStack&lt;int&gt;; delete p;</code>, the compiler says nothing (compiled with no warning under <code class="inline">-Wall -Wextra -Werror</code>, verified), and the standard declares that <code class="inline">delete</code> undefined. No symptom showed up in testing (<code class="inline">MutantStack</code> adds no attribute, and AddressSanitizer stays silent), but do not do it: a <code class="inline">MutantStack</code> is destroyed as itself, never through a pointer to its base.</p>
+
+    <div class="callout"><span class="bulb">🧪</span><p><b>What your <code class="inline">main</code> should test.</b> The subject's <code class="inline">main</code>, then the same with a <code class="inline">std::list</code>, and a comparison of the two outputs; the stack functions (<code class="inline">empty</code>, <code class="inline">size</code>, <code class="inline">top</code>, <code class="inline">pop</code>); an empty stack whose <code class="inline">begin() == end()</code>; a modification through an iterator; a <code class="inline">const MutantStack</code> walked with a <code class="inline">const_iterator</code> (verified); the <code class="inline">reverse_iterator</code>s; an algorithm on your iterators (<code class="inline">std::find</code>, <code class="inline">std::max_element</code>, verified); a copy and an assignment. Never call <code class="inline">top()</code> or <code class="inline">pop()</code> on an empty stack: undefined behavior.</p></div>
+  </section>
+
+  <section id="steps">
+    <div class="sec-head reveal"><span class="sec-num">07</span><h2>Step by <span class="accent">step</span></h2></div>
+    <p class="body">An order that limits back-and-forth: each exercise reuses what the previous one taught.</p>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Set the stage.</b> One directory per exercise (<code class="inline">ex00/</code>, <code class="inline">ex01/</code>, <code class="inline">ex02/</code>, p. 3), a Makefile that compiles with <code class="inline">-Wall -Wextra -Werror -std=c++98</code> and does not relink, self-contained headers with include guards. No <code class="inline">using namespace</code>.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Get used to iterators.</b> In a throwaway file: a <code class="inline">vector</code>, a <code class="inline">list</code>, a <code class="inline">deque</code>; a <code class="inline">std::find</code>, a <code class="inline">std::distance</code>, a walk from <code class="inline">begin()</code> to <code class="inline">end()</code> and backwards. Try <code class="inline">l.begin() + 2</code> on the list and read the error.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>ex00, one version at a time.</b> <code class="inline">easyfind</code> with a <code class="inline">vector</code> and a reference; then <code class="inline">list</code> and <code class="inline">deque</code> without changing anything; then your choice for "absent"; then the <code class="inline">const</code> container (second declaration).</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>ex01, the simplest first.</b> Constructor, <code class="inline">addNumber</code> and its exception; <code class="inline">longestSpan</code> with <code class="inline">min_element</code> / <code class="inline">max_element</code>; <code class="inline">shortestSpan</code> on a sorted copy. Plug in the subject's <code class="inline">main</code>: <code class="inline">2</code> then <code class="inline">14</code>. Add the exceptions (0, 1 number), duplicates, <code class="inline">INT_MIN</code> / <code class="inline">INT_MAX</code>.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>ex01, the range, then the load.</b> The member function template, with the check before inserting. Then 10,000 numbers, 20,000, and random ones compared with a brute-force search in your test.</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b>ex02, skeleton first.</b> Derive from <code class="inline">std::stack</code>, expose <code class="inline">iterator</code>, <code class="inline">begin()</code> and <code class="inline">end()</code>: the subject's <code class="inline">main</code> must compile and print the seven lines. Then the canonical form, the <code class="inline">const</code> versions and the <code class="inline">reverse_iterator</code>s. Only then, the same sequence on a <code class="inline">std::list</code>.</span></div>
+      <div class="step on"><span class="n">7</span><span class="txt"><b>Final check.</b> The exact names of files and directories (p. 14). Run <code class="inline">make</code> twice: the second must do nothing. Memory: <code class="inline">leaks --atExit -- ./ex01</code> on macOS, <code class="inline">valgrind</code> on Linux. No forbidden function.</span></div>
+    </div>
+  </section>
+
+  <section id="pitfalls">
+    <div class="sec-head reveal"><span class="sec-num">08</span><h2>Classic <span class="accent">pitfalls</span></h2></div>
+
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Forgetting <code class="inline">typename</code>.</b> <code class="inline">T::iterator it = ...;</code> in a template body gives <code class="inline">error: missing 'typename' prior to dependent type name 'T::iterator'</code> (verified). In a return type, clang only emits a "C++20 extension" warning that <code class="inline">-Werror</code> turns into an error; g++ may be stricter: to check. Same rule for the iterator <code class="inline">typedef</code>s of <code class="inline">MutantStack</code> (ex02).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex00 · returning a value instead of an iterator.</b> A <code class="inline">bool</code> or the found integer loses the position, and the caller can no longer modify the element. Return the iterator, and handle "absent" with <code class="inline">end()</code> or an exception (p. 9).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex00 · taking the container by value.</b> You search a copy that is destroyed when the function returns: the returned iterator points to freed memory (<code class="inline">heap-use-after-free</code> with AddressSanitizer, verified). Take a reference.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex00 · forgetting <code class="inline">const</code>.</b> With a single <code class="inline">T &amp;</code> version, a <code class="inline">const</code> container fails inside the function body (<code class="inline">no viable conversion from returned value</code>, verified). Add the <code class="inline">const T &amp;</code> overload that returns a <code class="inline">const_iterator</code>. And never dereference the returned iterator without testing <code class="inline">end()</code> if you chose that strategy: undefined behavior.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · an O(n²) <code class="inline">shortestSpan</code>.</b> Two nested loops: about 0.4 s at 10,000 numbers, 41 s at 100,000 (measured without optimization on a Mac, order of magnitude). Sort a copy and compare neighbors.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · sorting the member container.</b> In a <code class="inline">const</code> function, it does not compile (<code class="inline">read-only variable is not assignable</code>, verified); with a <code class="inline">mutable</code> attribute it compiles but the insertion order is lost at every call. Work on a copy.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · the overflow of <code class="inline">longestSpan</code>.</b> <code class="inline">INT_MAX - INT_MIN</code> computed in <code class="inline">int</code> gives <code class="inline">-1</code> (undefined behavior, verified); a <code class="inline">long</code> return is not enough if the subtraction is done in <code class="inline">int</code>. Subtract in <code class="inline">unsigned int</code>, or convert the operands before subtracting.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · a range that is inserted halfway.</b> A loop of <code class="inline">addNumber</code> over a range that is too big fills the <code class="inline">Span</code>, then throws: part of the numbers is already in (verified). Check the room with <code class="inline">std::distance</code> <b>before</b> inserting.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · a <code class="inline">std::set</code> that swallows duplicates, and the negative <code class="inline">unsigned</code>.</b> With a <code class="inline">std::set</code>, <code class="inline">5 5</code> counts as a single number (verified). And <code class="inline">Span(-1)</code> compiles with no warning under <code class="inline">-Wall -Wextra -Werror</code>: the <code class="inline">unsigned int</code> parameter receives <code class="inline">4294967295</code> (verified). The subject imposes this type (p. 10); know how to explain what it gives.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex01 · the template in the <code class="inline">.cpp</code>, or a private copy constructor.</b> The body of <code class="inline">addRange</code> in <code class="inline">Span.cpp</code>: link error, <code class="inline">Undefined symbols</code> (verified). A private copy constructor: the subject's <code class="inline">Span sp = Span(5);</code> no longer compiles in C++98 (verified).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex02 · forgetting <code class="inline">this-&gt;c</code>.</b> In a template that inherits from <code class="inline">std::stack&lt;T, Container&gt;</code>, the base depends on the parameter: the compiler does not look into it for a bare name. <code class="inline">c.begin()</code> gives <code class="inline">use of undeclared identifier 'c'</code> (verified); qualify <code class="inline">c</code> with <code class="inline">this-&gt;</code>.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex02 · no <code class="inline">const</code> version, and only testing the stack.</b> Without <code class="inline">begin() const</code>, a <code class="inline">const MutantStack</code> fails (<code class="inline">'this' argument to member function 'begin' has type 'const ...', but function is not marked const</code>, verified). And do not test your stack without the <code class="inline">std::list</code> next to it: comparing the two outputs is what the subject asks for (p. 13).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex02 · <code class="inline">using namespace std</code> in the header.</b> Forbidden by the subject (p. 4, grade -42), and on top of that the header forces it onto everyone who includes it. Write <code class="inline">std::</code> everywhere. Same logic for <code class="inline">friend</code>.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>ex02 · another underlying container and the line <code class="inline">std::stack&lt;int&gt; s(mstack);</code>.</b> With <code class="inline">MutantStack&lt;int, std::list&lt;int&gt; &gt;</code>, the base is no longer a <code class="inline">std::stack&lt;int&gt;</code>: the last line of the subject's <code class="inline">main</code> no longer compiles (verified).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Writing by hand what an algorithm does.</b> A loop instead of <code class="inline">std::find</code>, a maximum computed by hand: the subject grades the absence of the STL harshly, even if it works (p. 6).</p></div>
+  </section>
+
+  <section id="how">
+    <div class="sec-head reveal"><span class="sec-num">09</span><h2>How <span class="accent">I did it</span></h2></div>
+    <div class="how"><p class="body">For ex00, a single header with two overloads (modifiable container, <code class="inline">const</code> container) that call <code class="inline">std::find</code> and throw a <code class="inline">std::out_of_range</code> when the result is <code class="inline">end()</code>. My <code class="inline">main</code> tests <code class="inline">vector</code>, <code class="inline">list</code> and <code class="inline">deque</code>, modification through the returned iterator, an empty container and a <code class="inline">const</code> container. For ex01, <code class="inline">Span</code> keeps its numbers in a <code class="inline">std::vector&lt;int&gt;</code>. <code class="inline">shortestSpan</code> sorts a copy, <code class="inline">longestSpan</code> uses <code class="inline">min_element</code> and <code class="inline">max_element</code>, and both subtract in <code class="inline">unsigned int</code>. <code class="inline">addRange</code> is a template that checks the room with <code class="inline">std::distance</code> before inserting. I tested it with 20,000 numbers, then against a brute-force search on 5,000 random values. For ex02, <code class="inline">MutantStack</code> inherits from <code class="inline">std::stack&lt;T&gt;</code> and declares its iterators from the underlying container, through <code class="inline">this-&gt;c</code>. My <code class="inline">main</code> plays the subject's test on the stack and on a <code class="inline">std::list</code>, then compares the two outputs.</p></div>
+  </section>
+
+  <section id="recap">
+    <div class="cheat">
+      <h2>📌 Key takeaways (evaluation defense)</h2>
+      <ul>
+        <li><span class="chk">✓</span><div><b>The point of the module is the STL.</b> Containers and <code class="inline">&lt;algorithm&gt;</code> algorithms "whenever appropriate": otherwise a very bad grade, even if the code works (p. 6). Templates go in the headers or a <code class="inline">.tpp</code> (p. 6); the rest follows the usual rules (p. 4).</div></li>
+        <li><span class="chk">✓</span><div><b>Iterators.</b> <code class="inline">[begin(), end())</code>: <code class="inline">end()</code> is past the last element and is never dereferenced. Categories: <code class="inline">list</code> is bidirectional (no index, no <code class="inline">std::sort</code>), <code class="inline">vector</code> and <code class="inline">deque</code> are random access. <code class="inline">const_iterator</code> reads, <code class="inline">reverse_iterator</code> walks back.</div></li>
+        <li><span class="chk">✓</span><div><b><code class="inline">typename</code> in front of <code class="inline">T::iterator</code>.</b> It is a dependent name: without <code class="inline">typename</code>, the compiler assumes a value.</div></li>
+        <li><span class="chk">✓</span><div><b>easyfind returns an iterator (p. 9).</b> <code class="inline">std::find</code> on a reference; "absent" = <code class="inline">end()</code> or an exception, your choice, to defend; a <code class="inline">const</code> overload; no associative containers.</div></li>
+        <li><span class="chk">✓</span><div><b>Span: N <code class="inline">unsigned int</code>, exception if full, exception if fewer than 2 numbers (p. 10).</b> The subject's output is <code class="inline">2</code> then <code class="inline">14</code> (p. 11).</div></li>
+        <li><span class="chk">✓</span><div><b>Two gaps.</b> <code class="inline">longestSpan</code> = max − min in O(n); <code class="inline">shortestSpan</code> = sort a <b>copy</b> then smallest gap between neighbors, O(n log n). Subtract in <code class="inline">unsigned int</code>: <code class="inline">INT_MIN</code> / <code class="inline">INT_MAX</code> gives <code class="inline">4294967295</code>. Tested with 10,000 numbers and more (p. 10).</div></li>
+        <li><span class="chk">✓</span><div><b>addRange: a member template.</b> Body in the <code class="inline">.hpp</code>; check the capacity with <code class="inline">std::distance</code> before inserting, so a failure changes nothing.</div></li>
+        <li><span class="chk">✓</span><div><b>MutantStack: inherit from <code class="inline">std::stack</code> and expose the protected member <code class="inline">c</code> (p. 12).</b> Typedefs with <code class="inline">typename</code>, <code class="inline">this-&gt;c</code>, <code class="inline">const</code> versions, canonical form. Iteration from the bottom to the top.</div></li>
+        <li><span class="chk">✓</span><div><b>Same outputs as with a <code class="inline">std::list</code> (p. 13).</b> The subject's <code class="inline">main</code> prints <code class="inline">17 1 5 3 5 737 0</code> with nothing added; <code class="inline">std::stack&lt;int&gt; s(mstack);</code> must compile. <code class="inline">std::stack</code> has no virtual destructor: no <code class="inline">delete</code> through a <code class="inline">std::stack *</code>.</div></li>
+        <li><span class="chk">✓</span><div><b>Hygiene.</b> <code class="inline">c++ -Wall -Wextra -Werror -std=c++98</code>, canonical form, include guards, no <code class="inline">using namespace</code>, no leaks. A small modification may be requested in the defense (p. 14).</div></li>
+      </ul>
+    </div>
+  </section>
+
+</div>
