@@ -55,5 +55,8 @@
     "summary": { "fr": "Les casts du C++ : ScalarConverter, sérialisation et identification du vrai type.", "en": "C++ casts: ScalarConverter, serialization and identifying the real type." } },
   { "id": "cpp07", "group": "cpp", "order": 19, "icon": "🧬", "accent": "#9ff0c4",
     "tag": { "fr": "C++ · Templates", "en": "C++ · Templates" }, "name": "CPP07",
-    "summary": { "fr": "Les templates : fonctions génériques, iter et la classe Array.", "en": "Templates: generic functions, iter and the Array class." } }
+    "summary": { "fr": "Les templates : fonctions génériques, iter et la classe Array.", "en": "Templates: generic functions, iter and the Array class." } },
+  { "id": "cpp09", "group": "cpp", "order": 21, "icon": "🧰", "accent": "#ffd166",
+    "tag": { "fr": "C++ · STL", "en": "C++ · STL" }, "name": "CPP09",
+    "summary": { "fr": "Les conteneurs de la STL : Bitcoin Exchange, RPN et le tri Ford-Johnson (PmergeMe).", "en": "STL containers: Bitcoin Exchange, RPN and the Ford-Johnson sort (PmergeMe)." } }
 ]

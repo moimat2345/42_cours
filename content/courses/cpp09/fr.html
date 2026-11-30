@@ -1,0 +1,729 @@
+<header class="hero">
+  <span class="kicker"><span class="dot"></span>C++ · Module 09 · STL</span>
+  <h1 class="title">Les <span class="g">conteneurs</span> de la STL</h1>
+  <p class="lead">Trois programmes, trois conteneurs différents : un cours du bitcoin retrouvé par date (<code class="inline">std::map</code>), une calculatrice en notation polonaise inversée (<code class="inline">std::stack</code>) et le tri Ford-Johnson sur deux conteneurs. Ce que le sujet demande, comment raisonner, et les pièges.</p>
+  <p class="subj">sujet : cpp09-en.subject.pdf · version 3.3 · c++ -Wall -Wextra -Werror -std=c++98</p>
+</header>
+
+<div class="wrap">
+
+  <section id="overview">
+    <div class="sec-head reveal"><span class="sec-num">01</span><h2>Le module en <span class="accent">bref</span></h2></div>
+    <p class="body">Le module 09 est, avec le 08, l'un des deux où la <b>STL</b> est autorisée : conteneurs et algorithmes (p. 4). Il y a trois exercices, et une règle qui change la façon de les aborder : <b>un conteneur utilisé dans un exercice est interdit dans les suivants</b> (p. 6). Tu ne peux donc pas prendre un <code class="inline">std::vector</code> partout : il faut répartir les conteneurs sur le module avant de coder.</p>
+    <p class="body"><b>ex00</b> : un programme <code class="inline">btc</code> lit un fichier de lignes « date | valeur » et affiche la valeur multipliée par le cours du bitcoin à cette date, d'après une base CSV fournie. <b>ex01</b> : un programme <code class="inline">RPN</code> évalue une expression en notation polonaise inversée. <b>ex02</b> : un programme <code class="inline">PmergeMe</code> trie une suite d'entiers avec l'algorithme <b>Ford-Johnson</b> (le « merge-insertion » de Knuth), sur deux conteneurs, en mesurant le temps.</p>
+    <p class="body">Ce cours est fait pour <b>apprendre avant de coder</b> : pour chaque exercice, ce que le sujet exige, l'idée à comprendre, des briques de code courtes à adapter, puis les cas à tester. Les briques sont des morceaux isolés, compilés en C++98 : l'assemblage, la structure de tes classes et les choix de comportement restent à toi.</p>
+    <div class="callout"><span class="bulb">📖</span><p>Les numéros de page entre parenthèses, comme <b>(p. 9)</b>, sont ceux imprimés en bas des pages du sujet (version 3.3) : la page du PDF porte un numéro de plus, car la couverture n'est pas numérotée. Garde le PDF ouvert à côté. Les résultats de compilation cités viennent d'Apple clang sous macOS (<code class="inline">c++ -Wall -Wextra -Werror -std=c++98</code>) ; g++ sur ta machine d'école peut se comporter autrement : à vérifier.</p></div>
+    <div class="callout"><span class="bulb">🧠</span><p>Le sujet consacre un chapitre aux IA (p. 7-8) : raisonner d'abord, ne pas demander de réponses toutes faites, expliquer son code en défense. Les extraits de ce cours illustrent une idée ; copier une solution entière ne t'apprendrait rien, et tu devras l'expliquer en défense.</p></div>
+  </section>
+
+  <section id="map">
+    <div class="sec-head reveal"><span class="sec-num">02</span><h2>La carte du <span class="accent">module</span></h2></div>
+    <div class="map">
+      <div class="map-item"><span class="ex">ex00</span><div><h4>Bitcoin Exchange</h4><p>Programme <code class="inline">btc</code>. Fichiers (p. 9) : <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">BitcoinExchange.{cpp, hpp}</code>.</p></div></div>
+      <div class="map-item"><span class="ex">ex01</span><div><h4>Reverse Polish Notation</h4><p>Programme <code class="inline">RPN</code>. Fichiers (p. 11) : <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">RPN.{cpp, hpp}</code>.</p></div></div>
+      <div class="map-item"><span class="ex">ex02</span><div><h4>PmergeMe</h4><p>Programme <code class="inline">PmergeMe</code>. Fichiers (p. 13) : <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">PmergeMe.{cpp, hpp}</code>.</p></div></div>
+      <div class="map-item"><span class="ex">Défense</span><div><h4>Petite modification</h4><p>Pendant l'évaluation, on peut te demander un changement de quelques minutes : un comportement, un affichage, une structure de données (p. 16).</p></div></div>
+    </div>
+    <p class="body" style="margin-top:18px">Chaque exercice vit dans son dossier, <code class="inline">ex00/</code>, <code class="inline">ex01/</code>, <code class="inline">ex02/</code> (p. 3). Les trois exercices indiquent « Forbidden: None » (p. 9, 11, 13) : pas d'interdit propre à l'exercice, mais les règles ci-dessous restent valables, dont celle des conteneurs déjà utilisés (avertissements p. 10, 12 et 15).</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Règle</th><th>Ce que dit le sujet</th><th>Page</th></tr></thead>
+        <tbody>
+          <tr><td>Compilation</td><td><code class="inline">c++</code> avec <code class="inline">-Wall -Wextra -Werror</code> ; le code doit aussi compiler avec <code class="inline">-std=c++98</code>.</td><td>p. 3</td></tr>
+          <tr><td>Interdits</td><td><code class="inline">*printf()</code>, <code class="inline">*alloc()</code> et <code class="inline">free()</code> : note 0. C++11 (et formes dérivées) et Boost sont interdits.</td><td>p. 3</td></tr>
+          <tr><td>Sorties</td><td>Sauf indication contraire, chaque message se termine par un retour à la ligne et va sur la sortie standard.</td><td>p. 3</td></tr>
+          <tr><td><code class="inline">using namespace</code>, <code class="inline">friend</code></td><td>Interdits sauf mention contraire : note -42.</td><td>p. 4</td></tr>
+          <tr><td>STL</td><td>Autorisée seulement dans les modules 08 et 09 (conteneurs et algorithmes, donc <code class="inline">&lt;algorithm&gt;</code>).</td><td>p. 4</td></tr>
+          <tr><td>Forme canonique</td><td>Classes en forme canonique orthodoxe, du module 02 au module 09, sauf mention contraire.</td><td>p. 4</td></tr>
+          <tr><td>Code dans un en-tête</td><td>Toute fonction implémentée dans un en-tête (hors templates de fonction) vaut 0 à l'exercice. Chaque en-tête est autonome et porte des gardes d'inclusion, sinon note 0.</td><td>p. 4</td></tr>
+          <tr><td>Mémoire</td><td>Tout <code class="inline">new</code> doit être compensé : pas de fuite.</td><td>p. 4</td></tr>
+          <tr><td>Conteneurs</td><td>Il est obligatoire d'utiliser les conteneurs standard. Une fois un conteneur utilisé, on ne peut plus l'utiliser dans le reste du module. Au moins un conteneur par exercice, <b>deux</b> pour ex02.</td><td>p. 6</td></tr>
+          <tr><td>Makefile</td><td>Un Makefile par programme, avec <code class="inline">-Wall -Wextra -Werror</code>, <code class="inline">c++</code>, <b>sans relink</b>, au minimum les règles <code class="inline">$(NAME)</code>, <code class="inline">all</code>, <code class="inline">clean</code>, <code class="inline">fclean</code>, <code class="inline">re</code>.</td><td>p. 6</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><span class="bulb">💡</span><p><b>Des classes, même si le sujet ne les décrit pas.</b> Les fichiers à rendre s'appellent <code class="inline">BitcoinExchange.{cpp, hpp}</code>, <code class="inline">RPN.{cpp, hpp}</code> et <code class="inline">PmergeMe.{cpp, hpp}</code> : un fichier de classe porte le nom de la classe (p. 3), et les classes doivent être en forme canonique orthodoxe (p. 4). Le sujet ne dicte aucune signature : les squelettes de ce cours sont des propositions.</p></div>
+    <div class="callout"><span class="bulb">🛠️</span><p>Le <code class="inline">data.csv</code> annoncé « fourni avec le sujet » (p. 9) n'est pas dans le PDF : ouvre le tien pour voir son format (en-tête, séparateur, dates). Les démos de ce cours utilisent un <b>extrait illustratif inventé</b>, qui n'est pas le vrai fichier.</p></div>
+  </section>
+
+  <section id="stl">
+    <div class="sec-head reveal"><span class="sec-num">03</span><h2>La STL <span class="accent">en pratique</span></h2></div>
+    <p class="body">La STL (<i>Standard Template Library</i>) est faite de <b>conteneurs</b> (qui stockent), d'<b>itérateurs</b> (qui parcourent) et d'<b>algorithmes</b> (qui travaillent sur des plages d'itérateurs). Voici ce qui sert dans ce module.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Les conteneurs utiles ici</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Conteneur</th><th>Ce que c'est</th><th>À retenir pour le module</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">std::map&lt;K, V&gt;</code></td><td>Paires clé-valeur, <b>triées par clé</b> (arbre équilibré).</td><td><code class="inline">find</code>, <code class="inline">insert</code>, <code class="inline">lower_bound</code> en O(log n). Itérateurs bidirectionnels (<code class="inline">++</code> et <code class="inline">--</code>). <code class="inline">m[clé]</code> <b>crée</b> l'entrée si elle n'existe pas : pour chercher, préfère <code class="inline">find</code> ou <code class="inline">lower_bound</code>.</td></tr>
+          <tr><td><code class="inline">std::stack&lt;T&gt;</code></td><td>Un <b>adaptateur</b> : une pile (dernier entré, premier sorti) construite sur un autre conteneur.</td><td><code class="inline">push</code>, <code class="inline">top</code>, <code class="inline">pop</code> (qui ne renvoie rien), <code class="inline">empty</code>, <code class="inline">size</code>. Aucun itérateur. <code class="inline">top()</code> sur une pile vide : comportement indéfini.</td></tr>
+          <tr><td><code class="inline">std::vector&lt;T&gt;</code></td><td>Tableau dynamique, mémoire contiguë.</td><td>Accès par indice en O(1), <code class="inline">push_back</code> en O(1) amorti, <code class="inline">insert</code> au milieu en O(n) (décale les éléments).</td></tr>
+          <tr><td><code class="inline">std::deque&lt;T&gt;</code></td><td>File à double entrée, accès par indice.</td><td>Ajout aux deux bouts en O(1), accès par indice en O(1), <code class="inline">insert</code> au milieu en O(n).</td></tr>
+          <tr><td><code class="inline">std::list&lt;T&gt;</code></td><td>Liste doublement chaînée.</td><td>Insertion en O(1) <b>à un itérateur donné</b>, mais pas d'accès par indice : <code class="inline">l.begin() + 2</code> ne compile pas (vérifié).</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Les itérateurs, en deux mots</h3>
+    <p class="body">Un itérateur est une sorte de pointeur sur un élément d'un conteneur. <code class="inline">begin()</code> désigne le premier élément ; <code class="inline">end()</code> désigne la place <b>juste après le dernier</b> : on ne le déréférence jamais, c'est la valeur « pas trouvé » de beaucoup de fonctions. Une plage s'écrit <code class="inline">[first, last)</code> : <code class="inline">first</code> inclus, <code class="inline">last</code> exclu. C'est cette convention qui permettra, en ex02, de chercher « avant un élément » sans l'inclure.</p>
+    <p class="body">Tous les itérateurs ne savent pas tout faire : ceux d'un <code class="inline">vector</code> ou d'un <code class="inline">deque</code> sont à <b>accès aléatoire</b> (<code class="inline">it + 3</code> existe), ceux d'une <code class="inline">list</code> ou d'une <code class="inline">map</code> sont seulement bidirectionnels.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Répartir ses conteneurs avant de coder</h3>
+    <p class="body">Puisque « une fois utilisé, interdit ensuite » (p. 6), décide d'abord qui prend quoi. Une répartition fréquente, donnée ici <b>comme un exemple et non comme une règle</b> :</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Exercice</th><th>Conteneur(s)</th><th>Pourquoi ce choix</th></tr></thead>
+        <tbody>
+          <tr><td>ex00</td><td><code class="inline">std::map</code></td><td>Clés triées + <code class="inline">lower_bound</code> : exactement la recherche « date la plus proche ».</td></tr>
+          <tr><td>ex01</td><td><code class="inline">std::stack</code></td><td>Une pile est le modèle naturel de la notation polonaise inversée. Ici sur un <code class="inline">std::list</code> choisi explicitement (voir l'encadré ci-dessous).</td></tr>
+          <tr><td>ex02</td><td><code class="inline">std::vector</code> + <code class="inline">std::deque</code></td><td>Deux conteneurs à accès aléatoire : le même algorithme s'écrit presque pareil sur les deux, et le temps mesuré peut être comparé.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Le piège de <code class="inline">std::stack</code>.</b> Un <code class="inline">std::stack&lt;int&gt;</code> est construit, par défaut, au-dessus d'un <code class="inline">std::deque&lt;int&gt;</code> (vérifié en comparant <code class="inline">std::stack&lt;int&gt;::container_type</code> à <code class="inline">std::deque&lt;int&gt;</code>). Le sujet ne dit pas si cela « utilise » le <code class="inline">deque</code> : c'est une question d'interprétation à trancher avec ton évaluateur. Si tu veux éviter le débat, choisis le conteneur sous-jacent toi-même (mais alors c'est celui-là qui est consommé) :</p></div>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">exemple.cpp · le conteneur sous-jacent</span></div>
+<pre><span class="ty">std</span>::<span class="ty">stack</span>&lt;<span class="ty">int</span>&gt;                    a;   <span class="cm">// conteneur sous-jacent par défaut : std::deque&lt;int&gt;</span>
+<span class="ty">std</span>::<span class="ty">stack</span>&lt;<span class="ty">int</span>, <span class="ty">std</span>::<span class="ty">list</span>&lt;<span class="ty">int</span>&gt; &gt;   b;   <span class="cm">// on peut en choisir un autre (l'espace entre les deux &gt; est obligatoire en C++98)</span></pre>
+    </div>
+    <p class="body">C'est ce que fait la répartition d'exemple ci-dessus : ex01 utilise <code class="inline">std::stack&lt;long, std::list&lt;long&gt; &gt;</code> (le squelette de <code class="inline">RPN.hpp</code> plus bas fait pareil), <code class="inline">list</code> est alors consommé, et le <code class="inline">deque</code> reste libre pour ex02, avec <code class="inline">vector</code>. Dans tous les cas, note ta répartition quelque part : c'est une des premières questions d'une défense.</p>
+    <div class="callout"><span class="bulb">📐</span><p><b>Les <code class="inline">&gt; &gt;</code> de C++98.</b> <code class="inline">std::map&lt;int, std::vector&lt;int&gt;&gt;</code> ne compile pas avec <code class="inline">-std=c++98</code> (clang : « a space is required between consecutive right angle brackets ») : écris <code class="inline">&gt; &gt;</code>.</p></div>
+  </section>
+
+  <section id="ex00">
+    <div class="sec-head reveal"><span class="sec-num">04</span><h2>ex00 · <span class="accent">Bitcoin Exchange</span><small>« Bitcoin Exchange » (sujet, p. 9)</small></h2></div>
+    <p class="body"><b>En clair.</b> Le programme <code class="inline">btc</code> prend <b>un fichier</b> en argument. Chaque ligne a la forme « date | valeur » (p. 9). Pour chaque ligne, il affiche la valeur multipliée par le cours du bitcoin à cette date, lu dans une base CSV fournie avec le sujet. Si la date n'existe pas dans la base, on prend <b>la date la plus proche, inférieure</b> : « Be careful to use the lower date and not the upper one » (p. 10).</p>
+    <p class="body"><b>Fichiers à rendre (p. 9) :</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">BitcoinExchange.{cpp, hpp}</code>, dans <code class="inline">ex00/</code>. Au moins un conteneur (p. 9), et il sera consommé pour la suite du module (p. 10).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ce que dit le sujet</th><th>Page</th></tr></thead>
+        <tbody>
+          <tr><td>Le programme s'appelle <code class="inline">btc</code> et prend un fichier en argument.</td><td>p. 9</td></tr>
+          <tr><td>Chaque ligne du fichier a la forme « date | value ».</td><td>p. 9</td></tr>
+          <tr><td>Une date valide est toujours au format Year-Month-Day.</td><td>p. 9</td></tr>
+          <tr><td>Une valeur valide est un float ou un entier positif, entre 0 et 1000.</td><td>p. 9</td></tr>
+          <tr><td>Les erreurs se traitent avec un message d'erreur approprié.</td><td>p. 9</td></tr>
+          <tr><td>Sortie : la valeur multipliée par le taux de la date, ou de la date inférieure la plus proche.</td><td>p. 10</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le résultat attendu</h3>
+    <p class="body">Voici, recopiés du sujet, un fichier d'entrée (la première ligne est un en-tête) et la sortie attendue (p. 10) :</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">input.txt · exemple du sujet (p. 10)</span></div>
+<pre>date | value
+2011-01-03 | 3
+2011-01-03 | 2
+2011-01-03 | 1
+2011-01-03 | 1.2
+2011-01-09 | 1
+2012-01-11 | -1
+2001-42-42
+2012-01-11 | 1
+2012-01-11 | 2147483648</pre>
+    </div>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">sortie attendue (p. 10)</span></div>
+<pre><span class="st">$ ./btc</span>
+Error: could not open file.
+<span class="st">$ ./btc input.txt</span>
+2011-01-03 =&gt; 3 = 0.9
+2011-01-03 =&gt; 2 = 0.6
+2011-01-03 =&gt; 1 = 0.3
+2011-01-03 =&gt; 1.2 = 0.36
+2011-01-09 =&gt; 1 = 0.32
+Error: not a positive number.
+Error: bad input =&gt; 2001-42-42
+2012-01-11 =&gt; 1 = 7.1
+Error: too large a number.</pre>
+    </div>
+    <p class="body">Ce que l'exemple t'apprend sans l'écrire : l'en-tête <code class="inline">date | value</code> n'affiche rien ; <b>une ligne fausse n'arrête pas le programme</b> (le <code class="inline">bad input</code> est suivi de lignes valides) ; sans argument, c'est « could not open file » ; la valeur est réaffichée telle quelle (<code class="inline">1.2</code>) ; et <code class="inline">2011-01-09</code> n'est pas dans la base, donc on prend le taux de la date inférieure la plus proche (<code class="inline">2011-01-06</code> dans l'extrait de la démo).</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le squelette de la classe</h3>
+    <p class="body">Un squelette possible (déclarations seulement, noms libres) : la base de taux est un <code class="inline">std::map</code> indexé par la date.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex00/BitcoinExchange.hpp · squelette</span></div>
+<pre><span class="op"># ifndef</span> BITCOINEXCHANGE_HPP
+<span class="op"># define</span> BITCOINEXCHANGE_HPP
+
+<span class="op"># include</span> <span class="st">&lt;map&gt;</span>
+<span class="op"># include</span> <span class="st">&lt;string&gt;</span>
+
+<span class="k">class</span> BitcoinExchange
+{
+<span class="k">public</span>:
+	<span class="fn">BitcoinExchange</span>();
+	<span class="fn">BitcoinExchange</span>(<span class="k">const</span> BitcoinExchange &amp;other);
+	BitcoinExchange &amp;<span class="k">operator</span>=(<span class="k">const</span> BitcoinExchange &amp;other);
+	~<span class="fn">BitcoinExchange</span>();
+
+	<span class="k">void</span>	<span class="fn">loadDatabase</span>(<span class="k">const</span> <span class="ty">std</span>::<span class="ty">string</span> &amp;csvPath);      <span class="cm">// remplit _rates</span>
+	<span class="k">void</span>	<span class="fn">evaluate</span>(<span class="k">const</span> <span class="ty">std</span>::<span class="ty">string</span> &amp;inputPath) <span class="k">const</span>;  <span class="cm">// une ligne de sortie par ligne d'entrée</span>
+
+<span class="k">private</span>:
+	<span class="ty">std</span>::<span class="ty">map</span>&lt;<span class="ty">std</span>::<span class="ty">string</span>, <span class="ty">double</span>&gt;	_rates;                <span class="cm">// "AAAA-MM-JJ" -&gt; taux</span>
+};
+
+<span class="op"># endif</span></pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 1 : lire un fichier ligne par ligne</h3>
+    <p class="body">On ouvre avec <code class="inline">std::ifstream</code> et on lit avec <code class="inline">std::getline</code> : chaque appel lit une ligne entière, sans le <code class="inline">\n</code>, et vaut « faux » à la fin du fichier, ce qui en fait la condition naturelle de la boucle. La norme C++98 n'accepte que <code class="inline">const char *</code> dans le constructeur : <code class="inline">path.c_str()</code> (clang l'accepte avec une <code class="inline">std::string</code> même en <code class="inline">-std=c++98</code>, g++ peut refuser : écris <code class="inline">c_str()</code>).</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">BitcoinExchange.cpp · lire un fichier</span></div>
+<pre><span class="ty">std</span>::<span class="ty">ifstream</span> <span class="fn">file</span>(path.<span class="fn">c_str</span>());          <span class="cm">// C++98 : le constructeur veut un const char *, d'où c_str()</span>
+<span class="k">if</span> (!file.<span class="fn">is_open</span>())
+{
+	<span class="cm">/* message d'erreur du sujet, puis on s'arrête */</span>
+}
+
+<span class="ty">std</span>::<span class="ty">string</span> line;
+<span class="ty">std</span>::<span class="ty">getline</span>(file, line);                  <span class="cm">// 1re ligne : l'en-tête, lue puis ignorée</span>
+<span class="k">while</span> (<span class="ty">std</span>::<span class="ty">getline</span>(file, line))
+{
+	<span class="cm">/* une ligne = une évaluation ; une ligne fausse n'arrête pas la boucle */</span>
+}</pre>
+    </div>
+    <p class="body">En-têtes à inclure pour les briques d'ex00 : <code class="inline">&lt;fstream&gt;</code>, <code class="inline">&lt;sstream&gt;</code>, <code class="inline">&lt;map&gt;</code>, <code class="inline">&lt;string&gt;</code>, <code class="inline">&lt;cstdlib&gt;</code> (<code class="inline">strtod</code>, <code class="inline">strtol</code>), <code class="inline">&lt;cerrno&gt;</code> (<code class="inline">errno</code>, <code class="inline">ERANGE</code>).</p>
+    <p class="body">Le même geste sert à lire le CSV de la base. Ouvre le tien : s'il commence par une ligne d'en-tête, saute-la ; regarde aussi le séparateur entre la date et le taux.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 2 : découper « date | valeur »</h3>
+    <p class="body"><code class="inline">find</code> renvoie la position de la première occurrence, ou <code class="inline">std::string::npos</code> s'il n'y en a pas. Ce cas n'est pas une erreur rare : <code class="inline">2001-42-42</code>, dans le sujet, n'a pas de séparateur, et la sortie attendue est <code class="inline">Error: bad input => 2001-42-42</code>.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">découper « date | valeur »</span></div>
+<pre><span class="ty">std</span>::<span class="ty">string</span>::size_type sep = line.<span class="fn">find</span>(<span class="st">" | "</span>);
+<span class="k">if</span> (sep == <span class="ty">std</span>::<span class="ty">string</span>::npos)
+{
+	<span class="cm">/* pas de séparateur : « bad input » avec la ligne entière */</span>
+}
+<span class="ty">std</span>::<span class="ty">string</span> date  = line.<span class="fn">substr</span>(<span class="nm">0</span>, sep);
+<span class="ty">std</span>::<span class="ty">string</span> value = line.<span class="fn">substr</span>(sep + <span class="nm">3</span>);   <span class="cm">// 3 = longueur de " | "</span></pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 3 : lire un nombre sans se faire piéger</h3>
+    <p class="body">Le sujet interdit le C++11 (p. 3) : pas de <code class="inline">std::stod</code>. Attention, le compilateur ne te protège pas toujours : avec clang et libc++ sur macOS, un programme qui appelle <code class="inline">std::stod</code> compile <b>même en <code class="inline">-std=c++98</code></b> (constaté) ; g++ avec libstdc++ la déclare seulement à partir de C++11 (à vérifier). Un code qui compile chez toi peut donc être refusé ailleurs, et reste interdit par le sujet. Deux outils C++98 : <code class="inline">std::istringstream</code> et <code class="inline">std::strtod</code>. Le piège commun : ils lisent <b>le début</b> de la chaîne et s'arrêtent, sans te dire qu'il restait des caractères. Il faut donc détecter le reste.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">lire un nombre, sans laisser de reste</span></div>
+<pre><span class="k">static</span> <span class="k">bool</span> <span class="fn">toDouble</span>(<span class="k">const</span> <span class="ty">std</span>::<span class="ty">string</span> &amp;s, <span class="ty">double</span> &amp;out)
+{
+	<span class="ty">std</span>::<span class="ty">istringstream</span> <span class="fn">iss</span>(s);
+	iss &gt;&gt; out;
+	<span class="k">if</span> (iss.<span class="fn">fail</span>())
+		<span class="k">return</span> <span class="k">false</span>;                      <span class="cm">// aucun nombre lu (ou dépassement)</span>
+	<span class="ty">char</span> rest;
+	<span class="k">return</span> !(iss &gt;&gt; rest);                 <span class="cm">// reste-t-il quelque chose après le nombre ?</span>
+}</pre>
+    </div>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">la variante strtod</span></div>
+<pre><span class="ty">char</span> *end;
+errno = <span class="nm">0</span>;
+<span class="ty">double</span> v = <span class="ty">std</span>::<span class="ty">strtod</span>(s.<span class="fn">c_str</span>(), &amp;end);   <span class="cm">// end : premier caractère non lu</span>
+<span class="k">bool</span> ok = (end != s.<span class="fn">c_str</span>() &amp;&amp; *end == <span class="st">'\0'</span> &amp;&amp; errno != ERANGE);</pre>
+    </div>
+    <p class="body">Comportement constaté avec clang et libc++ en <code class="inline">-std=c++98</code> (g++ peut différer, à vérifier) :</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Texte</th><th><code class="inline">istringstream</code> + reste</th><th><code class="inline">strtod</code> + <code class="inline">*end</code></th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">3</code>, <code class="inline">1.2</code>, <code class="inline">-1</code>, <code class="inline">.5</code>, <code class="inline">+5</code></td><td>accepté</td><td>accepté</td></tr>
+          <tr><td><code class="inline">abc</code>, <code class="inline">1abc</code>, <code class="inline">1.2.3</code>, vide</td><td>refusé</td><td>refusé</td></tr>
+          <tr><td><code class="inline">2147483648</code></td><td>accepté (2.14748e+09 en <code class="inline">double</code>)</td><td>accepté</td></tr>
+          <tr><td><code class="inline">1e3</code>, <code class="inline">0x10</code></td><td>accepté (1000 et 16)</td><td>accepté (1000 et 16)</td></tr>
+          <tr><td><code class="inline">nan</code>, <code class="inline">inf</code></td><td>refusé</td><td><b>accepté</b></td></tr>
+          <tr><td><code class="inline">3 </code> (espace final)</td><td>accepté</td><td>refusé</td></tr>
+          <tr><td><code class="inline">1e999</code></td><td>refusé</td><td>refusé (<code class="inline">ERANGE</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body">Deux leçons. D'abord, <b>aucun des deux ne définit ton format</b> : <code class="inline">1e3</code>, <code class="inline">0x10</code> et (pour <code class="inline">strtod</code>) <code class="inline">nan</code> passent. Si tu veux « chiffres, au plus un point, signe facultatif », vérifie les caractères toi-même, puis convertis. Ensuite, <b>lis dans un <code class="inline">double</code></b> : la valeur du sujet <code class="inline">2147483648</code> dépasse un <code class="inline">int</code> ; lu dans un <code class="inline">int</code> avec <code class="inline">istringstream</code>, il met le flux en échec (clang), alors que le sujet attend « too large a number » et non « bad input ». Lire dans un <code class="inline">double</code> règle le problème.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 4 : valider une date</h3>
+    <p class="body">« Une date valide est toujours au format Year-Month-Day » (p. 9). Vérifier la forme (<code class="inline">AAAA-MM-JJ</code>, dix caractères, deux tirets, des chiffres) ne suffit pas : <code class="inline">2001-42-42</code> a la bonne forme. Il faut aussi que le mois soit de 1 à 12 et le jour compatible avec le mois, <b>années bissextiles comprises</b> (<code class="inline">2012-02-29</code> existe, <code class="inline">2011-02-29</code> non). Le sujet ne détaille pas ce cas : c'est un choix de ta part, à pouvoir justifier.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">une date existe-t-elle ?</span></div>
+<pre><span class="k">static</span> <span class="k">bool</span> <span class="fn">isLeap</span>(<span class="ty">int</span> y)
+{
+	<span class="k">return</span> (y % <span class="nm">4</span> == <span class="nm">0</span> &amp;&amp; y % <span class="nm">100</span> != <span class="nm">0</span>) || y % <span class="nm">400</span> == <span class="nm">0</span>;
+}
+
+<span class="k">static</span> <span class="k">bool</span> <span class="fn">validDate</span>(<span class="ty">int</span> y, <span class="ty">int</span> m, <span class="ty">int</span> d)
+{
+	<span class="k">static</span> <span class="k">const</span> <span class="ty">int</span> days[<span class="nm">12</span>] = {<span class="nm">31</span>, <span class="nm">28</span>, <span class="nm">31</span>, <span class="nm">30</span>, <span class="nm">31</span>, <span class="nm">30</span>, <span class="nm">31</span>, <span class="nm">31</span>, <span class="nm">30</span>, <span class="nm">31</span>, <span class="nm">30</span>, <span class="nm">31</span>};
+	<span class="k">if</span> (m &lt; <span class="nm">1</span> || m &gt; <span class="nm">12</span> || d &lt; <span class="nm">1</span>)
+		<span class="k">return</span> <span class="k">false</span>;
+	<span class="ty">int</span> max = days[m - <span class="nm">1</span>];
+	<span class="k">if</span> (m == <span class="nm">2</span> &amp;&amp; <span class="fn">isLeap</span>(y))
+		max = <span class="nm">29</span>;                          <span class="cm">// 2012-02-29 existe, 2011-02-29 non</span>
+	<span class="k">return</span> d &lt;= max;
+}</pre>
+    </div>
+    <p class="body">Résultats vérifiés : <code class="inline">validDate(2012, 2, 29)</code> et <code class="inline">validDate(2000, 2, 29)</code> sont vrais ; <code class="inline">validDate(2011, 2, 29)</code>, <code class="inline">validDate(1900, 2, 29)</code>, <code class="inline">validDate(2001, 42, 42)</code> et <code class="inline">validDate(2011, 4, 31)</code> sont faux. Pour extraire l'année, le mois et le jour, découpe la chaîne avec <code class="inline">substr</code> puis convertis avec <code class="inline">std::strtol</code> ou un <code class="inline">istringstream</code>.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 5 : l'idée de l'exercice, <code class="inline">lower_bound</code> puis un cran en arrière</h3>
+    <p class="body">Une <code class="inline">std::map&lt;std::string, double&gt;</code> garde ses clés triées. Comme une date <code class="inline">AAAA-MM-JJ</code> remplie de zéros se compare comme du texte dans l'ordre chronologique, la comparaison de chaînes suffit (vérifie que le format de ton CSV est bien celui-là). <code class="inline">lower_bound(date)</code> renvoie <b>le premier élément dont la clé est supérieure ou égale</b> à la date : c'est la date elle-même si elle existe, sinon la date <b>supérieure</b> la plus proche, donc justement celle qu'il ne faut pas prendre. D'où le recul d'un cran :</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">l’idée de ex00 · lower_bound puis recul</span></div>
+<pre><span class="k">typedef</span> <span class="ty">std</span>::<span class="ty">map</span>&lt;<span class="ty">std</span>::<span class="ty">string</span>, <span class="ty">double</span>&gt; RateMap;
+
+<span class="cm">// renvoie false s'il n'existe aucune date inférieure ou égale</span>
+<span class="k">static</span> <span class="k">bool</span> <span class="fn">findRate</span>(<span class="k">const</span> RateMap &amp;db, <span class="k">const</span> <span class="ty">std</span>::<span class="ty">string</span> &amp;date, <span class="ty">double</span> &amp;rate)
+{
+	RateMap::const_iterator it = db.<span class="fn">lower_bound</span>(date);   <span class="cm">// première clé &gt;= date</span>
+	<span class="k">if</span> (it == db.<span class="fn">end</span>() || it-&gt;first != date)             <span class="cm">// pas de clé égale...</span>
+	{
+		<span class="k">if</span> (it == db.<span class="fn">begin</span>())                            <span class="cm">// ...et rien avant : pas de date inférieure</span>
+			<span class="k">return</span> <span class="k">false</span>;
+		--it;                                            <span class="cm">// recule d'un cran : la date inférieure la plus proche</span>
+	}
+	rate = it-&gt;second;
+	<span class="k">return</span> <span class="k">true</span>;
+}</pre>
+    </div>
+    <p class="body">Les quatre cas, vérifiés sur la base de la démo (<code class="inline">2009-01-02</code>, <code class="inline">2011-01-03</code>, <code class="inline">2011-01-06</code>, <code class="inline">2012-01-11</code>) :</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date cherchée</th><th><code class="inline">lower_bound</code> renvoie</th><th>On garde</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">2011-01-03</code> (existe)</td><td>la clé <code class="inline">2011-01-03</code></td><td>cette clé, sans reculer</td></tr>
+          <tr><td><code class="inline">2011-01-09</code> (entre deux)</td><td><code class="inline">2012-01-11</code>, plus grande</td><td>on recule : <code class="inline">2011-01-06</code></td></tr>
+          <tr><td><code class="inline">2013-01-01</code> (après la dernière)</td><td><code class="inline">end()</code></td><td>on recule : <code class="inline">2012-01-11</code></td></tr>
+          <tr><td><code class="inline">2008-12-31</code> (avant la première)</td><td><code class="inline">begin()</code>, plus grande</td><td>rien : pas de date inférieure</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body">Le dernier cas est le piège classique : reculer d'un cran depuis <code class="inline">begin()</code> est un comportement indéfini. D'où le test <code class="inline">it == db.begin()</code> avant le <code class="inline">--it</code>. Essaie ci-dessous : modifie la base, joue les lignes du sujet, puis les cas limites.</p>
+
+    <div class="demo" data-demo="cpp09-btc-lookup">
+      <div class="demo-static">
+        <p class="body">Démo : une petite base illustrative (extrait inventé, pas le vrai <code class="inline">data.csv</code>) et une ligne de l'input ; la démo montre la découpe, la recherche <code class="inline">lower_bound</code> et la sortie. Cas de contrôle avec la base par défaut :</p>
+        <p class="body"><code class="inline">2011-01-03 | 3</code> → <code class="inline">2011-01-03 =&gt; 3 = 0.9</code> ; <code class="inline">2011-01-03 | 1.2</code> → <code class="inline">= 0.36</code> ; <code class="inline">2011-01-09 | 1</code> → <code class="inline">2011-01-09 =&gt; 1 = 0.32</code> (taux du 2011-01-06) ; <code class="inline">2012-01-11 | -1</code> → <code class="inline">Error: not a positive number.</code> ; <code class="inline">2001-42-42</code> → <code class="inline">Error: bad input =&gt; 2001-42-42</code> ; <code class="inline">2012-01-11 | 2147483648</code> → <code class="inline">Error: too large a number.</code></p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"Retrouver le taux d'une date","dbNote":"Base illustrative : un extrait inventé pour la démo, pas le vrai data.csv (ouvre celui fourni avec le sujet pour voir son format). Une ligne « date,taux » par ligne ; tu peux la modifier.","dbLabel":"Base de taux (extrait illustratif)","lineLabel":"Ligne de l'input","run":"Évaluer","presetSubject":"Lignes de l'input.txt du sujet (p. 10)","presetExtra":"Autres cas à essayer","tableTitle":"La base, triée par clé (comme un std::map)","errDbEmpty":"La base est vide : écris au moins une ligne date,taux valide (par exemple 2011-01-03,0.3).","tagLower":"← lower_bound","tagKept":"← taux retenu","dbIgnored":"Lignes de la base ignorées (format date,taux invalide) : {n}","errLineEmpty":"Écris une ligne de l'input, par exemple 2011-01-03 | 3.","stepsTitle":"Ce que fait le programme","outLabel":"Sortie du programme","sSplitNo":"Pas de séparateur « | » (espace, barre, espace) : impossible d'isoler une date et une valeur.","sSplitOk":"Séparateur trouvé : date = « {date} », valeur = « {value} ».","sDateFormat":"La date « {date} » n'a pas la forme AAAA-MM-JJ.","sDateCal":"La date « {date} » a la bonne forme mais n'existe pas au calendrier.","sDateOk":"La date « {date} » est valide.","sLeap":"(29 février : valide car l'année est bissextile.)","sValueFormat":"« {value} » n'est pas un nombre : seuls des chiffres, un point et un signe facultatif sont acceptés (choix du cours).","sValueNeg":"La valeur {v} est négative.","sValueBig":"La valeur {v} dépasse 1000.","sValueOk":"La valeur {v} est dans l'intervalle de 0 à 1000.","sLower":"lower_bound(« {date} ») renvoie la première clé supérieure ou égale : {found}.","sEnd":"end() (toutes les clés sont plus petites)","sExact":"La clé trouvée est la date elle-même : on la garde.","sNoBefore":"La clé trouvée est la première de la base et elle est plus grande que la date : aucune date inférieure n'existe. Le sujet ne prévoit pas ce cas : le message est un choix du cours.","sBack":"La clé trouvée est plus grande que la date (ou on est à end()) : on recule d'un cran, vers {key}.","sCompute":"{v} × {rate} vaut {raw} en mémoire ; std::cout l'affiche avec 6 chiffres significatifs : {shown}.","outEarly":"Error: no exchange rate before {date}."}</script>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Afficher le résultat</h3>
+    <p class="body">Le produit <code class="inline">3 * 0.3</code> vaut en réalité <code class="inline">0.89999999999999991</code> (17 chiffres) en mémoire. Avec un simple <code class="inline">std::cout &lt;&lt; valeur * taux</code>, le flux affiche 6 chiffres significatifs et supprime les zéros inutiles : <code class="inline">0.9</code>, comme dans le sujet (vérifié en compilant : <code class="inline">0.9</code>, <code class="inline">0.6</code>, <code class="inline">0.3</code>, <code class="inline">0.36</code>, <code class="inline">0.32</code>, <code class="inline">7.1</code>). Le format par défaut est donc celui des exemples du sujet. <b>Attention</b> : dès que le résultat atteint 1 000 000 (par exemple 1000 × 47 000 avec un cours récent du vrai <code class="inline">data.csv</code>), <code class="inline">std::cout</code> passe en notation scientifique (<code class="inline">4.7e+07</code>, constaté avec clang). Le sujet n'en parle pas, et ses sorties (<code class="inline">0.9</code>, <code class="inline">0.36</code>, <code class="inline">7.1</code>) sont au format par défaut : c'est un choix. Soit tu gardes le format par défaut (les exemples du sujet sont reproduits à l'identique, les grands résultats s'affichent en notation scientifique), soit tu règles <code class="inline">std::fixed</code> avec <code class="inline">std::setprecision</code> (<code class="inline">&lt;iomanip&gt;</code>) : plus de notation scientifique, mais des zéros finaux (<code class="inline">0.90</code> avec deux décimales), donc des sorties différentes de celles du sujet. Décide, et sois prêt à justifier ton choix.
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Les cas que le sujet ne précise pas</h3>
+    <p class="body">Le sujet donne quatre messages (p. 10) et des exemples ; le reste est à toi, à condition d'être cohérent et de pouvoir le défendre. Voici les cas à te poser, avec le choix de la démo (ce sont des choix, pas des règles) :</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cas</th><th>Choix de la démo</th></tr></thead>
+        <tbody>
+          <tr><td>Date antérieure à la première date de la base</td><td>Un message à toi : <code class="inline">Error: no exchange rate before 2008-12-31.</code> (aucun message du sujet ne convient).</td></tr>
+          <tr><td>Date inexistante au calendrier (<code class="inline">2011-02-29</code>)</td><td><code class="inline">Error: bad input =&gt; </code> suivi de la ligne.</td></tr>
+          <tr><td>Valeur non numérique (<code class="inline">abc</code>, <code class="inline">1abc</code>)</td><td><code class="inline">Error: bad input =&gt; </code> suivi de la ligne.</td></tr>
+          <tr><td>Ligne sans « | », ou ligne vide</td><td><code class="inline">Error: bad input =&gt; </code> suivi de la ligne (comme <code class="inline">2001-42-42</code> dans le sujet).</td></tr>
+          <tr><td>Valeur <code class="inline">0</code>, <code class="inline">1000</code>, <code class="inline">1000.5</code></td><td>0 et 1000 acceptés (« between 0 and 1000 »), 1000.5 trop grand.</td></tr>
+          <tr><td>Espaces superflus autour de la date ou de la valeur</td><td>Format strict : une date ou une valeur avec des espaces est refusée.</td></tr>
+          <tr><td>Où écrire les erreurs ?</td><td>Le sujet ne le précise pas pour ex00 (la règle générale parle de la sortie standard, p. 3, et l'exemple p. 10 les mêle aux résultats). À trancher avec ton évaluateur.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout"><span class="bulb">🧪</span><p><b>Ce que ton jeu d'essais devrait couvrir.</b> L'<code class="inline">input.txt</code> du sujet ; <code class="inline">./btc</code> sans argument et avec un fichier qui n'existe pas ; une date avant la première de ta base, après la dernière, et exactement sur une date de la base ; <code class="inline">2012-02-29</code> et <code class="inline">2011-02-29</code> ; <code class="inline">0</code>, <code class="inline">1000</code>, <code class="inline">1000.5</code>, <code class="inline">-0.5</code> ; une ligne sans « | », une ligne vide, un fichier vide, un fichier avec seulement l'en-tête.</p></div>
+  </section>
+
+  <section id="ex01">
+    <div class="sec-head reveal"><span class="sec-num">05</span><h2>ex01 · <span class="accent">Reverse Polish Notation</span><small>« Reverse Polish Notation » (sujet, p. 11)</small></h2></div>
+    <p class="body"><b>En clair.</b> Le programme <code class="inline">RPN</code> prend <b>une expression en notation polonaise inversée</b> dans un seul argument et affiche le résultat sur la sortie standard. En cas d'erreur, un message va sur la <b>sortie d'erreur</b> (p. 11). Il gère les jetons <code class="inline">+ - / *</code>. Les nombres de l'entrée sont toujours inférieurs à 10, mais « the calculation itself but also the result do not take into account this rule » : le calcul et le résultat peuvent dépasser 9. Pas de parenthèses, pas de décimaux (p. 12).</p>
+    <p class="body"><b>Fichiers à rendre (p. 11) :</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">RPN.{cpp, hpp}</code>, dans <code class="inline">ex01/</code>. Au moins un conteneur, différent de celui d'ex00 (p. 12), et il sera consommé à son tour.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le résultat attendu</h3>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">exemples du sujet (p. 12)</span></div>
+<pre><span class="st">$ ./RPN "8 9 * 9 - 9 - 9 - 4 - 1 +"</span>
+42
+<span class="st">$ ./RPN "7 7 * 7 -"</span>
+42
+<span class="st">$ ./RPN "1 2 * 2 / 2 * 2 4 - +"</span>
+0
+<span class="st">$ ./RPN "(1 + 1)"</span>
+Error</pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Pourquoi une pile</h3>
+    <p class="body">En notation polonaise inversée (postfixée), l'opérateur vient <b>après</b> ses opérandes : <code class="inline">3 4 +</code> signifie 3 + 4. Il n'y a ni priorité ni parenthèses : on lit de gauche à droite, et chaque opérateur s'applique aux deux dernières valeurs en attente. « Les dernières en attente », c'est exactement une pile :</p>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Un chiffre</b> : on l'<b>empile</b> (<code class="inline">push</code>).</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Un opérateur</b> : on <b>dépile deux valeurs</b>, on calcule, on <b>empile le résultat</b>.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>Fin de l'expression</b> : il doit rester <b>exactement une valeur</b> : c'est le résultat.</span></div>
+    </div>
+    <p class="body">Déroulé du premier exemple du sujet, <code class="inline">8 9 * 9 - 9 - 9 - 4 - 1 +</code> : <code class="inline">8</code> et <code class="inline">9</code> sont empilés, <code class="inline">*</code> les remplace par 72 ; <code class="inline">9 -</code> donne 63 ; <code class="inline">9 -</code> donne 54 ; <code class="inline">9 -</code> donne 45 ; <code class="inline">4 -</code> donne 41 ; <code class="inline">1 +</code> donne <b>42</b>. La démo plus bas le fait pas à pas.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 1 : l'ordre des opérandes</h3>
+    <p class="body">C'est le piège de l'exercice. Dans <code class="inline">7 2 -</code>, on veut 7 − 2 = 5. Mais la pile contient <code class="inline">7</code> puis <code class="inline">2</code> : le <b>sommet est 2</b>, l'opérande de <b>droite</b>. Le premier <code class="inline">top()</code> est donc <code class="inline">b</code>, le second <code class="inline">a</code> ; avec <code class="inline">-</code> et <code class="inline">/</code>, intervertir donne un mauvais résultat (<code class="inline">2 - 7</code> au lieu de <code class="inline">7 - 2</code>). Pour <code class="inline">+</code> et <code class="inline">*</code>, rien ne se voit : n'essaie pas seulement ceux-là. Rappel : <code class="inline">pop()</code> ne renvoie rien, il faut lire avec <code class="inline">top()</code> d'abord.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">l’ordre des opérandes</span></div>
+<pre><span class="cm">// ici la pile contient déjà au moins deux valeurs (à vérifier avant !)</span>
+<span class="k">long</span> b = _stack.<span class="fn">top</span>();  _stack.<span class="fn">pop</span>();      <span class="cm">// opérande de DROITE : empilé en dernier, donc au sommet</span>
+<span class="k">long</span> a = _stack.<span class="fn">top</span>();  _stack.<span class="fn">pop</span>();      <span class="cm">// opérande de GAUCHE</span>
+_stack.<span class="fn">push</span>(a - b);                        <span class="cm">// pour '-' : a - b, jamais b - a</span></pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Brique 2 : découper l'expression en jetons</h3>
+    <p class="body">Deux façons de faire : un <code class="inline">std::istringstream</code> avec <code class="inline">&gt;&gt;</code>, qui découpe sur les espaces (ci-dessous), ou une boucle sur les caractères (les nombres étant d'un seul chiffre, c'est possible). Dans le premier cas, un jeton comme <code class="inline">(1</code> ou <code class="inline">12</code> doit être repéré comme invalide.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">découper l’expression en jetons</span></div>
+<pre><span class="ty">std</span>::<span class="ty">istringstream</span> <span class="fn">expr</span>(argv[<span class="nm">1</span>]);          <span class="cm">// ou un std::string reçu en paramètre</span>
+<span class="ty">std</span>::<span class="ty">string</span> token;
+<span class="k">while</span> (expr &gt;&gt; token)                      <span class="cm">// « 8 9 * (1 12 » donne [8] [9] [*] [(1] [12]</span>
+{
+	<span class="cm">/* un chiffre ? un opérateur ? sinon : Error */</span>
+}</pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Les erreurs à prévoir</h3>
+    <p class="body">Le sujet ne montre qu'une erreur, <code class="inline">(1 + 1)</code> (p. 12) : à toi de lister les autres. Voici les cas à couvrir ; les raisons ci-dessous sont des choix raisonnables, pas des textes du sujet. Le programme affiche simplement <code class="inline">Error</code> sur <code class="inline">std::cerr</code> (le sujet ne parle pas du code de retour).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cas</th><th>Exemple</th><th>Pourquoi c'est une erreur</th></tr></thead>
+        <tbody>
+          <tr><td>Jeton inconnu</td><td><code class="inline">(1 + 1)</code>, <code class="inline">a</code>, <code class="inline">-1</code></td><td>Ni un chiffre ni un des quatre opérateurs. Pas de nombres négatifs en entrée : <code class="inline">-1</code> n'est pas un jeton valide.</td></tr>
+          <tr><td>Nombre de plus d'un chiffre</td><td><code class="inline">10 2 +</code></td><td>Les nombres de l'entrée sont inférieurs à 10 (p. 11).</td></tr>
+          <tr><td>Opérandes manquants</td><td><code class="inline">1 +</code>, <code class="inline">+</code></td><td>La pile contient moins de deux valeurs : <code class="inline">top()</code> serait indéfini.</td></tr>
+          <tr><td>Valeurs restantes</td><td><code class="inline">1 2</code></td><td>À la fin, la pile n'a pas exactement une valeur.</td></tr>
+          <tr><td>Division par zéro</td><td><code class="inline">1 0 /</code></td><td>Comportement indéfini sur des entiers : à tester avant de diviser.</td></tr>
+          <tr><td>Expression vide</td><td><code class="inline">""</code></td><td>Rien à calculer.</td></tr>
+        </tbody>
+      </table>
+    </div>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">garde contre la division par zéro</span></div>
+<pre><span class="k">if</span> (token == <span class="st">"/"</span> &amp;&amp; b == <span class="nm">0</span>)                <span class="cm">// int / 0 : comportement indéfini, à tester AVANT de diviser</span>
+{
+	<span class="cm">/* Error */</span>
+}</pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le type du calcul</h3>
+    <p class="body">Le sujet ne parle pas de types : « the calculation itself but also the result do not take into account this rule » (p. 11) veut seulement dire que 9 × 9 = 81 est un résultat normal. Avec des <code class="inline">int</code>, une longue suite de multiplications déborde (comportement indéfini) ; un <code class="inline">long</code> (64 bits avec clang sur macOS) repousse le problème, et la démo signale le dépassement d'un <code class="inline">long</code> (essaie la dernière expression). Les nombres sont entiers, donc <code class="inline">/</code> est une division entière : <code class="inline">7 2 /</code> donne 3. Pour un résultat négatif, le sens d'arrondi de la division entière était défini par l'implémentation en C++98 ; C++11 l'a fixé vers zéro. Clang donne <code class="inline">-7 / 2 == -3</code> et <code class="inline">-7 % 2 == -1</code> (vérifié) ; à vérifier avec le compilateur de ton école si ton évaluateur y tient.</p>
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le squelette de la classe</h3>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex01/RPN.hpp · squelette</span></div>
+<pre><span class="op"># ifndef</span> RPN_HPP
+<span class="op"># define</span> RPN_HPP
+
+<span class="op"># include</span> <span class="st">&lt;list&gt;</span>
+<span class="op"># include</span> <span class="st">&lt;stack&gt;</span>
+<span class="op"># include</span> <span class="st">&lt;string&gt;</span>
+
+<span class="k">class</span> RPN
+{
+<span class="k">public</span>:
+	<span class="fn">RPN</span>();
+	<span class="fn">RPN</span>(<span class="k">const</span> RPN &amp;other);
+	RPN &amp;<span class="k">operator</span>=(<span class="k">const</span> RPN &amp;other);
+	~<span class="fn">RPN</span>();
+
+	<span class="k">long</span>	<span class="fn">evaluate</span>(<span class="k">const</span> <span class="ty">std</span>::<span class="ty">string</span> &amp;expression);   <span class="cm">// lève une exception à la moindre erreur</span>
+
+<span class="k">private</span>:
+	<span class="ty">std</span>::<span class="ty">stack</span>&lt;<span class="k">long</span>, <span class="ty">std</span>::<span class="ty">list</span>&lt;<span class="k">long</span>&gt; &gt;	_stack;   <span class="cm">// conteneur sous-jacent choisi explicitement (voir la section 03)</span>
+};
+
+<span class="op"># endif</span></pre>
+    </div>
+    <p class="body">Le conteneur sous-jacent est choisi explicitement (<code class="inline">std::list</code>) pour que le <code class="inline">deque</code>, conteneur par défaut de <code class="inline">std::stack</code>, reste disponible pour ex02 : voir la section 03. En-têtes à inclure pour les briques d'ex01 : <code class="inline">&lt;stack&gt;</code>, <code class="inline">&lt;list&gt;</code>, <code class="inline">&lt;sstream&gt;</code>, <code class="inline">&lt;string&gt;</code>.</p>
+
+    <div class="demo" data-demo="cpp09-rpn-stack">
+      <div class="demo-static">
+        <p class="body">Démo : une expression RPN, évaluée pas à pas avec la pile dessinée, le jeton courant et l'opération faite (a op b). Cas de contrôle :</p>
+        <p class="body"><code class="inline">8 9 * 9 - 9 - 9 - 4 - 1 +</code> → <code class="inline">42</code> ; <code class="inline">7 7 * 7 -</code> → <code class="inline">42</code> ; <code class="inline">1 2 * 2 / 2 * 2 4 - +</code> → <code class="inline">0</code> ; <code class="inline">5 1 2 + 4 * + 3 -</code> → <code class="inline">14</code> ; <code class="inline">(1 + 1)</code>, <code class="inline">1 0 /</code>, <code class="inline">1 +</code>, <code class="inline">1 2</code> → <code class="inline">Error</code>.</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"Évaluer une expression, une étape à la fois","inputLabel":"Expression RPN","presetSubject":"Exemples du sujet (p. 12)","presetExtra":"Autres cas à essayer","step":"Étape","all":"Tout exécuter","restart":"Recommencer","tokensTitle":"Jetons","stackTitle":"Pile","logTitle":"Opérations faites","noTokens":"(aucun jeton)","stackEmpty":"(pile vide)","topTag":"sommet","logEmpty":"Rien pour l'instant.","hint":"Appuie sur « Étape » pour lire le jeton suivant.","lPush":"empile {v}","lOp":"dépile b = {b}, puis a = {a} ; empile a {op} b = {r}","lEnd":"plus de jeton : une seule valeur reste, {v}, c'est le résultat.","rEmpty":"L'expression est vide.","rLeft":"À la fin, la pile contient {n} valeurs au lieu d'une seule.","rMissing":"Il faut deux opérandes pour « {op} », la pile n'en contient que {n}.","rDivZero":"Division par zéro ({a} / 0).","rOverflow":"Le résultat de {a} {op} {b} dépasse un long de 64 bits.","rBig":"« {tok} » : les nombres de l'entrée doivent être inférieurs à 10 (un seul chiffre).","rToken":"« {tok} » n'est ni un chiffre ni l'un des opérateurs + - / *.","noBigInt":"Cette démo demande un navigateur récent : elle utilise BigInt pour simuler un long de 64 bits."}</script>
+    </div>
+    <div class="callout"><span class="bulb">🧪</span><p><b>Ce que ton jeu d'essais devrait couvrir.</b> Les quatre exemples du sujet ; <code class="inline">7 2 -</code> et <code class="inline">8 2 /</code> (l'ordre) ; une division dont le résultat est négatif ; <code class="inline">1 0 /</code> ; <code class="inline">1 +</code> ; <code class="inline">1 2</code> ; <code class="inline">10 2 +</code> ; une chaîne vide ; aucun argument, ou deux arguments (le sujet attend un seul argument) ; plusieurs espaces entre les jetons.</p></div>
+  </section>
+
+  <section id="ex02">
+    <div class="sec-head reveal"><span class="sec-num">06</span><h2>ex02 · <span class="accent">PmergeMe</span><small>« PmergeMe » (sujet, p. 13)</small></h2></div>
+    <p class="body"><b>En clair.</b> Le programme <code class="inline">PmergeMe</code> reçoit une <b>suite d'entiers positifs</b> en arguments et la trie avec l'<b>algorithme de tri par fusion-insertion</b> : « yes, you need to use the Ford-Johnson algorithm » (p. 13), renvoyé à <i>The Art of Computer Programming</i>, vol. 3, « Merge Insertion », page 184. Il doit utiliser <b>deux conteneurs différents</b>, gérer <b>au moins 3000 entiers, doublons compris</b>, afficher l'erreur sur la sortie d'erreur, et afficher les temps de tri avec chaque conteneur.</p>
+    <p class="body"><b>Fichiers à rendre (p. 13) :</b> <code class="inline">Makefile</code>, <code class="inline">main.cpp</code>, <code class="inline">PmergeMe.{cpp, hpp}</code>, dans <code class="inline">ex02/</code>. Les conteneurs d'ex00 et ex01 sont interdits ici (p. 15).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ce que dit le sujet</th><th>Page</th></tr></thead>
+        <tbody>
+          <tr><td>Une suite d'entiers positifs en arguments, triée avec merge-insert / Ford-Johnson.</td><td>p. 13</td></tr>
+          <tr><td>Une erreur d'exécution : message sur la sortie d'erreur.</td><td>p. 13</td></tr>
+          <tr><td>Au moins deux conteneurs différents ; au moins 3000 entiers, doublons compris.</td><td>p. 13</td></tr>
+          <tr><td>Conseillé : écrire l'algorithme pour chaque conteneur plutôt qu'une fonction générique.</td><td>p. 14</td></tr>
+          <tr><td>Quatre lignes : texte + suite non triée, texte + suite triée, puis le temps avec le premier conteneur (nommé), puis avec le second (nommé).</td><td>p. 14</td></tr>
+          <tr><td>Format du temps libre, mais assez précis pour voir la différence entre les deux conteneurs.</td><td>p. 14</td></tr>
+          <tr><td>Le temps comprend tout : le tri <b>et</b> la gestion des données.</td><td>p. 15</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Le résultat attendu</h3>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">exemples du sujet (p. 14)</span></div>
+<pre><span class="st">$ ./PmergeMe 3 5 9 7 4</span>
+Before:  3 5 9 7 4
+After:   3 4 5 7 9
+Time to process a range of   5 elements with std::[..] :  0.00031 us
+Time to process a range of   5 elements with std::[..] :  0.00014 us
+<span class="st">$ ./PmergeMe `shuf -i 1-100000 -n 3000 | tr "\n" " "`</span>
+Before:  141 79 526 321 [...]
+After:   79 141 321 526 [...]
+Time to process a range of 3000 elements with std::[..] : 62.14389 us
+Time to process a range of 3000 elements with std::[..] : 69.27212 us
+<span class="st">$ ./PmergeMe "-1" "2"</span>
+Error</pre>
+    </div>
+    <p class="body">Le sujet précise que l'indication du temps est « deliberately strange » et que les commandes <code class="inline">shuf</code> et <code class="inline">jot</code> (macOS) ne sont que des moyens de fabriquer une suite (p. 14-15). Les <code class="inline">std::[..]</code> sont à remplacer par le nom réel de tes conteneurs. Le texte exact des lignes est libre (« an explicit text »), mais garde le style du sujet.</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">1. Lire et valider les arguments</h3>
+    <p class="body">Des « entiers positifs » : tout le reste est une erreur sur <code class="inline">std::cerr</code> (<code class="inline">-1</code> dans l'exemple du sujet). Les cas à décider : <code class="inline">0</code> est-il positif ? (strictement, non ; au sens du sujet, c'est ambigu : à trancher et à justifier), un nombre trop grand pour un <code class="inline">int</code> (<code class="inline">2147483648</code>), du texte (<code class="inline">abc</code>, <code class="inline">12abc</code>), un argument vide, aucun argument. La brique ci-dessous (<code class="inline">strtol</code> + <code class="inline">errno</code>) traite le dépassement, le texte et l'argument vide ; elle accepte <code class="inline">0</code> et aussi <code class="inline">+7</code> et <code class="inline"> 7</code> (<code class="inline">strtol</code> saute les espaces de tête) : décide si tu en veux.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">un argument est-il un entier positif ?</span></div>
+<pre><span class="k">static</span> <span class="k">bool</span> <span class="fn">parsePositive</span>(<span class="k">const</span> <span class="ty">char</span> *arg, <span class="ty">int</span> &amp;out)
+{
+	<span class="ty">char</span> *end;
+	errno = <span class="nm">0</span>;
+	<span class="k">long</span> v = <span class="ty">std</span>::<span class="ty">strtol</span>(arg, &amp;end, <span class="nm">10</span>);
+	<span class="k">if</span> (end == arg || *end != <span class="st">'\0'</span>)            <span class="cm">// rien lu, ou des caractères en trop (« 12abc »)</span>
+		<span class="k">return</span> <span class="k">false</span>;
+	<span class="k">if</span> (errno == ERANGE || v &lt; <span class="nm">0</span> || v &gt; INT_MAX)   <span class="cm">// trop grand pour un long, négatif, ou trop grand pour un int</span>
+		<span class="k">return</span> <span class="k">false</span>;
+	out = static_cast&lt;<span class="ty">int</span>&gt;(v);
+	<span class="k">return</span> <span class="k">true</span>;
+}</pre>
+    </div>
+    <p class="body">Résultats vérifiés : <code class="inline">42</code>, <code class="inline">0</code>, <code class="inline">2147483647</code>, <code class="inline"> 7</code> et <code class="inline">+7</code> acceptés ; <code class="inline">-1</code>, <code class="inline">2147483648</code>, <code class="inline">abc</code>, <code class="inline">12abc</code>, la chaîne vide et <code class="inline">99999999999999999999</code> refusés. Les doublons (<code class="inline">5 3 5</code>) sont <b>valides</b> : n'utilise pas un conteneur qui les supprime (<code class="inline">std::set</code>).</p>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">2. L'algorithme Ford-Johnson, de A à Z</h3>
+    <p class="body">C'est le cœur de l'exercice, et le point où l'on se perd. Le but : <b>trier avec le moins de comparaisons possible</b>. L'idée de Ford et Johnson combine deux outils : la comparaison par <b>paires</b> et l'<b>insertion par recherche binaire</b>, avec un ordre d'insertion choisi pour que la recherche binaire ne gaspille rien. Ce n'est <b>ni</b> un tri fusion, <b>ni</b> un tri par insertion binaire naïf. Les six étapes, pour une suite de n éléments :</p>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Former des paires.</b> Groupe les éléments deux par deux et compare les deux de chaque paire (⌊n/2⌋ comparaisons). Dans chaque paire, le plus grand est noté <code class="inline">a</code>, le plus petit son <b>partenaire</b> <code class="inline">b</code>. Si n est impair, un élément reste seul : le <i>straggler</i>.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Trier récursivement les plus grands.</b> Les <code class="inline">a</code> de toutes les paires forment une suite plus courte : on la trie avec <b>le même algorithme</b> (récursion, qui s'arrête à 0 ou 1 élément). Chaque <code class="inline">a</code> garde son partenaire <code class="inline">b</code>. On obtient <code class="inline">a1 ≤ a2 ≤ … ≤ am</code> et les partenaires <code class="inline">b1, …, bm</code>, avec <code class="inline">bi ≤ ai</code>.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>Chaîne principale.</b> On la démarre avec <code class="inline">b1, a1, a2, …, am</code>. <code class="inline">b1</code> passe devant <code class="inline">a1</code> <b>sans comparaison</b> : on sait déjà <code class="inline">b1 ≤ a1</code>. Il reste le <b>pend</b> : <code class="inline">b2 … bm</code>, plus le straggler s'il existe (il compte comme <code class="inline">b(m+1)</code>).</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>Ordre d'insertion de Jacobsthal.</b> On insère les éléments du pend un par un, mais pas dans l'ordre naturel : par groupes, dans l'ordre <code class="inline">b3 b2 | b5 b4 | b11 b10 … b6 | b21 … b12 | …</code>. Chaque groupe est parcouru de son plus grand indice vers le plus petit.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>Recherche binaire bornée.</b> Pour insérer <code class="inline">bk</code>, on cherche sa place par recherche binaire uniquement parmi les éléments de la chaîne situés <b>avant</b> <code class="inline">ak</code> (on sait que <code class="inline">bk ≤ ak</code>, donc inutile de regarder plus loin).</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b>Le straggler</b>, qui n'a pas de <code class="inline">a</code> à ne pas dépasser, se cherche dans <b>toute</b> la chaîne présente à ce moment-là. Il s'insère à sa place dans l'ordre de Jacobsthal, comme <code class="inline">b(m+1)</code>, et non systématiquement à la fin.</span></div>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Pourquoi cet ordre minimise les comparaisons</h3>
+    <p class="body">Une recherche binaire dans une plage de <code class="inline">r</code> éléments coûte au plus ⌈log₂(r + 1)⌉ comparaisons : <b>3 comparaisons suffisent pour 7 éléments, la même chose que pour 5</b>. Les plages « pleines » (2² − 1 = 3, 2³ − 1 = 7, 2⁴ − 1 = 15, …) sont donc les plus rentables : on y fait le plus de travail pour le prix. L'ordre de Jacobsthal est celui qui amène chaque insertion sur une plage <b>de taille au plus 2ᵏ − 1</b>, sans jamais en dépasser une :</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Groupe</th><th>Indices insérés</th><th>Plage maximale</th><th>Comparaisons au plus</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><code class="inline">b1</code> (sans comparaison)</td><td>0</td><td>0</td></tr>
+          <tr><td>2</td><td><code class="inline">b3 b2</code></td><td>3 = 2² − 1</td><td>2 chacun</td></tr>
+          <tr><td>3</td><td><code class="inline">b5 b4</code></td><td>7 = 2³ − 1</td><td>3 chacun</td></tr>
+          <tr><td>4</td><td><code class="inline">b11 b10 b9 b8 b7 b6</code></td><td>15 = 2⁴ − 1</td><td>4 chacun</td></tr>
+          <tr><td>5</td><td><code class="inline">b21 … b12</code> (10 éléments)</td><td>31 = 2⁵ − 1</td><td>5 chacun</td></tr>
+          <tr><td>6</td><td><code class="inline">b43 … b22</code> (22 éléments)</td><td>63 = 2⁶ − 1</td><td>6 chacun</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body">Les bornes <code class="inline">3, 5, 11, 21, 43, …</code> sont les <b>nombres de Jacobsthal</b> : <code class="inline">J(0) = 0</code>, <code class="inline">J(1) = 1</code>, puis <code class="inline">J(n) = J(n − 1) + 2·J(n − 2)</code> : 0, 1, 1, 3, 5, 11, 21, 43, 85… Les groupes ont donc pour tailles 2, 2, 6, 10, 22, 42… (les écarts entre bornes). Pourquoi « du plus grand indice au plus petit » ? Prenons n = 6 (trois paires), avec <code class="inline">b2</code> et <code class="inline">b3</code> à insérer. En commençant par <code class="inline">b3</code>, on le cherche avant <code class="inline">a3</code> parmi au plus 3 éléments (2 comparaisons) ; puis <code class="inline">b2</code>, avant <code class="inline">a2</code>, parmi au plus 3 éléments (2 comparaisons) : 4 au total. En commençant par <code class="inline">b2</code>, on la cherche parmi 2 éléments (2 comparaisons : 3 positions possibles) ; puis <code class="inline">b3</code> parmi 4 éléments (3 comparaisons) : 5 au total. L'ordre inverse « gaspille » la plage de <code class="inline">b2</code>, qui ne se remplit pas jusqu'à 3.</p>
+    <p class="body">Le résultat se mesure avec la formule de Knuth pour le <b>pire cas</b> : <code class="inline">F(n) = Σ ⌈log₂(3k / 4)⌉</code> pour k de 1 à n. Elle donne, pour n de 1 à 12, <code class="inline">0, 1, 3, 5, 7, 10, 13, 16, 19, 22, 26, 30</code>, et <code class="inline">F(21) = 66</code>. À titre de comparaison, la borne d'information ⌈log₂(n!)⌉ (aucun tri par comparaisons ne peut faire mieux dans le pire cas) vaut les mêmes nombres jusqu'à n = 11, puis 29 pour n = 12 (F donne 30), et revient à égalité pour n = 20 et 21 (62 et 66). Ces valeurs ont été vérifiées avec l'implémentation de la démo : pour <b>toutes les permutations</b> de 1 à 10 éléments, le maximum observé est exactement F(n), et jamais plus ; pour de nombreuses suites aléatoires de 9 à 21 éléments, doublons compris, le total ne dépasse jamais F(n) (la démo vérifie le sien à chaque exécution).</p>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Deux variantes qui paraissent justes et ne le sont pas</b> (comptées sur toutes les permutations de 1 à 9 éléments avec la même implémentation) : insérer le straggler <b>en dernier</b> au lieu de le placer dans l'ordre de Jacobsthal coûte jusqu'à 8 comparaisons pour n = 5 (F(5) = 7) et 20 pour n = 9 (F(9) = 19) ; insérer simplement <code class="inline">b2, b3, b4…</code> dans l'ordre naturel (une insertion binaire naïve avec la même borne) coûte jusqu'à 8 pour n = 5, 11 pour n = 6 et 21 pour n = 9. Les deux trient correctement, mais ce n'est plus Ford-Johnson.</p></div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">Un exemple déroulé à la main (11 nombres)</h3>
+    <p class="body">Suite : <code class="inline">9 4 7 1 8 3 10 2 6 5 11</code> (n = 11, donc <code class="inline">m = 5</code> paires et un straggler). La démo plus bas le refait avec tes nombres.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Étape</th><th>Ce qui se passe</th><th>Comparaisons</th></tr></thead>
+        <tbody>
+          <tr><td>1. Paires</td><td><code class="inline">(9, 4) (7, 1) (8, 3) (10, 2) (6, 5)</code>, straggler <code class="inline">11</code>. Les plus grands : <code class="inline">9 7 8 10 6</code>.</td><td>5</td></tr>
+          <tr><td>2. Récursion</td><td>Trier <code class="inline">9 7 8 10 6</code> avec le même algorithme donne <code class="inline">6 7 8 9 10</code>, soit <code class="inline">a1 … a5</code>. Partenaires : <code class="inline">b1 = 5</code> (de 6), <code class="inline">b2 = 1</code> (de 7), <code class="inline">b3 = 3</code> (de 8), <code class="inline">b4 = 4</code> (de 9), <code class="inline">b5 = 2</code> (de 10). Straggler : <code class="inline">b6 = 11</code>.</td><td>7</td></tr>
+          <tr><td>3. Chaîne</td><td><code class="inline">b1 a1 … a5</code> = <code class="inline">5 6 7 8 9 10</code>. Pend : <code class="inline">b2 … b6</code>.</td><td>0</td></tr>
+          <tr><td>4. Ordre</td><td>Groupes <code class="inline">b3 b2 | b5 b4 | b6</code> : le dernier groupe (<code class="inline">b11 … b6</code>) est coupé au dernier indice existant, 6.</td><td>0</td></tr>
+          <tr><td>5. <code class="inline">b3 = 3</code></td><td>Cherché avant <code class="inline">a3 = 8</code> : dans <code class="inline">[5 6 7]</code> (taille 3) → tout au début. Chaîne : <code class="inline">3 5 6 7 8 9 10</code>.</td><td>2</td></tr>
+          <tr><td><code class="inline">b2 = 1</code></td><td>Avant <code class="inline">a2 = 7</code> : dans <code class="inline">[3 5 6]</code> (taille 3) → début. Chaîne : <code class="inline">1 3 5 6 7 8 9 10</code>.</td><td>2</td></tr>
+          <tr><td><code class="inline">b5 = 2</code></td><td>Avant <code class="inline">a5 = 10</code> : dans <code class="inline">[1 3 5 6 7 8 9]</code> (taille 7) → entre 1 et 3. Chaîne : <code class="inline">1 2 3 5 6 7 8 9 10</code>.</td><td>3</td></tr>
+          <tr><td><code class="inline">b4 = 4</code></td><td>Avant <code class="inline">a4 = 9</code> : dans <code class="inline">[1 2 3 5 6 7 8]</code> (taille 7) → entre 3 et 5. Chaîne : <code class="inline">1 2 3 4 5 6 7 8 9 10</code>.</td><td>3</td></tr>
+          <tr><td><code class="inline">b6 = 11</code> (straggler)</td><td>Pas de <code class="inline">a6</code> : on cherche dans toute la chaîne (taille 10) → à la fin. Résultat : <code class="inline">1 2 3 4 5 6 7 8 9 10 11</code>.</td><td>3</td></tr>
+          <tr><td><b>Total</b></td><td>5 + 7 + (2 + 2 + 3 + 3 + 3) = <b>25</b>, contre F(11) = 26.</td><td>25</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><span class="bulb">🔍</span><p><b>La récursion, une fois en détail.</b> Trier <code class="inline">9 7 8 10 6</code> : paires <code class="inline">(9, 7)</code> → grand 9, petit 7 ; <code class="inline">(8, 10)</code> → grand 10, petit 8 ; straggler 6 (2 comparaisons). On trie <code class="inline">9 10</code> avec le même algorithme (1 comparaison) : <code class="inline">a1 = 9</code> (<code class="inline">b1 = 7</code>), <code class="inline">a2 = 10</code> (<code class="inline">b2 = 8</code>). Chaîne <code class="inline">7 9 10</code>. Ordre <code class="inline">b3 b2</code> : <code class="inline">b3 = 6</code> (le straggler) cherché dans <code class="inline">[7 9 10]</code> → 2 comparaisons, chaîne <code class="inline">6 7 9 10</code> ; <code class="inline">b2 = 8</code> avant <code class="inline">a2 = 10</code>, dans <code class="inline">[6 7 9]</code> → 2 comparaisons, chaîne <code class="inline">6 7 8 9 10</code>. Total : 2 + 1 + 2 + 2 = 7. Chaque niveau refait donc les mêmes étapes sur une suite plus courte, et les partenaires suivent leurs grands éléments d'un niveau à l'autre.</p></div>
+
+    <div class="demo" data-demo="cpp09-ford-johnson">
+      <div class="demo-static">
+        <p class="body">Démo : une suite de 21 entiers au plus. Pour le premier niveau, la démo montre les paires, la chaîne principale (triée récursivement par le même algorithme), le pend, le straggler, l'ordre d'insertion de Jacobsthal et, pour chaque insertion, la plage cherchée et le nombre de comparaisons ; le total est comparé à F(n) et à ⌈log₂(n!)⌉. Cas de contrôle :</p>
+        <p class="body"><code class="inline">3 5 9 7 4</code> → <code class="inline">3 4 5 7 9</code> (7 comparaisons, F(5) = 7) ; <code class="inline">5 3 5 1 3</code> (doublons) → <code class="inline">1 3 3 5 5</code> ; <code class="inline">9 4 7 1 8 3 10 2 6 5 11</code> → 25 comparaisons ; pour un pend allant de b2 à b10, l'ordre d'insertion est <code class="inline">b3 b2 b5 b4 b10 b9 b8 b7 b6</code> ; le total ne dépasse jamais F(n).</p>
+      </div>
+      <div class="demo-mount"></div>
+      <script type="application/json" class="demo-i18n">{"title":"Le tri Ford-Johnson, déroulé au niveau supérieur","seqLabel":"Suite d'entiers (21 au maximum, séparés par des espaces)","run":"Trier","nLabel":"Nombre n","random":"Suite aléatoire de n","worst":"Pire cas pour n","presetsTitle":"Exemples","errEmpty":"Écris au moins un entier.","errTooMany":"Cette démo accepte {max} entiers au maximum.","errBad":"« {tok} » n'est pas un entier entre {min} et {max}.","errN":"Choisis n entre 1 et {max}.","worstNote":"Suite tirée au hasard, gardée parce que son total atteint F({n}) = {c} (essais : {tries}).","worstFail":"Aucune suite trouvée en {tries} essais.","hTrivial":"Un seul élément","trivial":"Il n'y a rien à comparer : {v} est déjà trié, 0 comparaison.","h1":"1. Former les paires","pairLine":"({x}, {y}) → le plus grand est {big}, son partenaire est {small}","stragglerLine":"Élément resté seul (straggler) : {v}","noStraggler":"Nombre d'éléments pair : pas d'élément seul.","pairComps":"Comparaisons de cette étape : {c}","h2":"2. Trier les plus grands, récursivement","recLine":"Les plus grands : {larger}. Triés par le même algorithme : {sorted}.","recNote":"Chaque partenaire reste attaché à son grand élément pendant ce tri.","recComps":"Comparaisons de la récursion : {c}","h3":"3. Chaîne principale et pend","nameLine":"a{k} = {a} (partenaire b{k} = {b})","chainLine":"Chaîne de départ : {chain} (b1 passe devant a1 sans comparaison, car b1 ≤ a1)","pendLine":"À insérer : {pend}","noPend":"Rien à insérer.","noInsert":"Aucune insertion.","h4":"4. Ordre d'insertion (Jacobsthal)","orderLine":"{order}","orderNote":"Les groupes se terminent aux bornes {bounds} (le dernier est coupé au dernier indice existant) ; dans un groupe, on va du plus grand indice au plus petit.","h5":"5. Insertions par recherche binaire","boundA":"avant a{k} = {a}","boundAll":"toute la chaîne (pas de partenaire)","emptyRange":"[ ]","insLine":"{name} = {v} : plage {range}, {bound} (taille {size}) → position {pos} ; comparaisons : {c} (maximum {max})","afterLine":"chaîne : {chain}","h6":"6. Bilan","totLine":"Paires {pairs} + récursion {rec} + insertions {ins} = {total} comparaisons","refLine":"Pour n = {n} : F(n) = {F} (pire cas de Ford-Johnson), borne d'information ⌈log2(n!)⌉ = {info}","sortedLine":"Suite triée : {sorted}","verdictOk":"Total {total} ≤ F({n}) = {F}.","verdictWorst":"C'est un pire cas : le total atteint F(n).","verdictBad":"Total {total} > F({n}) = {F} : il y a une erreur."}</script>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">3. Les briques de code</h3>
+    <p class="body">La démo ci-dessus contient l'algorithme complet en JavaScript, pour pouvoir l'animer. Les trois briques C++ ci-dessous, elles, sont isolées et ne font pas un tri : la version C++ avec deux conteneurs, la récursion sur les paires (et le suivi des partenaires), la position de chaque <code class="inline">ak</code> dans la chaîne (qui <b>bouge</b> à chaque insertion), le straggler et le chronométrage restent à ton code.</p>
+    <p class="body">En-têtes à inclure pour ces briques : <code class="inline">&lt;vector&gt;</code>, <code class="inline">&lt;deque&gt;</code>, <code class="inline">&lt;utility&gt;</code>, <code class="inline">&lt;algorithm&gt;</code>, <code class="inline">&lt;cstddef&gt;</code> (et, pour la validation et le chronomètre plus bas, <code class="inline">&lt;cstdlib&gt;</code>, <code class="inline">&lt;cerrno&gt;</code>, <code class="inline">&lt;climits&gt;</code>, <code class="inline">&lt;ctime&gt;</code>, <code class="inline">&lt;sys/time.h&gt;</code>, <code class="inline">&lt;iomanip&gt;</code>).
+    <p class="body"><b>Former les paires.</b> Chaque paire garde le plus grand en premier. Pour la récursion, il faudra que le tri des plus grands <b>emporte les partenaires avec lui</b> : une paire <code class="inline">(grand, petit)</code> est une façon de les garder liés, à toi de décider comment la récursion les manipule.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">former les paires</span></div>
+<pre><span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">std</span>::<span class="ty">pair</span>&lt;<span class="ty">int</span>, <span class="ty">int</span>&gt; &gt; pairs;       <span class="cm">// (grand, petit)</span>
+<span class="ty">std</span>::<span class="ty">size_t</span> i = <span class="nm">0</span>;
+<span class="k">for</span> (; i + <span class="nm">1</span> &lt; data.<span class="fn">size</span>(); i += <span class="nm">2</span>)
+{
+	<span class="k">if</span> (data[i] &lt; data[i + <span class="nm">1</span>])
+		pairs.<span class="fn">push_back</span>(<span class="ty">std</span>::<span class="ty">make_pair</span>(data[i + <span class="nm">1</span>], data[i]));
+	<span class="k">else</span>
+		pairs.<span class="fn">push_back</span>(<span class="ty">std</span>::<span class="ty">make_pair</span>(data[i], data[i + <span class="nm">1</span>]));
+}
+<span class="k">bool</span> hasStraggler = (i &lt; data.<span class="fn">size</span>());         <span class="cm">// n impair : un élément reste seul</span></pre>
+    </div>
+    <p class="body"><b>L'ordre de Jacobsthal.</b> Les indices à insérer, dans l'ordre. Résultat vérifié : pour 10, <code class="inline">3 2 5 4 10 9 8 7 6</code> ; pour 21, <code class="inline">3 2 5 4 11 10 9 8 7 6 21 20 … 12</code>. <code class="inline">std::min</code> vient de <code class="inline">&lt;algorithm&gt;</code>, autorisé ici.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">l’ordre d’insertion de Jacobsthal</span></div>
+<pre><span class="cm">// indices k de b2 .. b_last, dans l'ordre où il faut les insérer</span>
+<span class="k">static</span> <span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">std</span>::<span class="ty">size_t</span>&gt; <span class="fn">insertionOrder</span>(<span class="ty">std</span>::<span class="ty">size_t</span> last)
+{
+	<span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">std</span>::<span class="ty">size_t</span>&gt; order;
+	<span class="ty">std</span>::<span class="ty">size_t</span> prev = <span class="nm">1</span>, j0 = <span class="nm">1</span>, j1 = <span class="nm">1</span>;        <span class="cm">// Jacobsthal : 1 1 3 5 11 21 ...</span>
+	<span class="k">while</span> (prev &lt; last)
+	{
+		<span class="ty">std</span>::<span class="ty">size_t</span> next = j1 + <span class="nm">2</span> * j0;          <span class="cm">// J(n) = J(n-1) + 2 * J(n-2)</span>
+		j0 = j1;
+		j1 = next;
+		<span class="k">for</span> (<span class="ty">std</span>::<span class="ty">size_t</span> k = <span class="ty">std</span>::<span class="ty">min</span>(j1, last); k &gt; prev; --k)
+			order.<span class="fn">push_back</span>(k);                  <span class="cm">// du plus grand indice du groupe au plus petit</span>
+		prev = j1;
+	}
+	<span class="k">return</span> order;
+}</pre>
+    </div>
+    <p class="body"><b>L'insertion binaire bornée.</b> <code class="inline">std::lower_bound</code> cherche dans une plage <code class="inline">[first, last)</code> : on lui donne la chaîne depuis <code class="inline">begin()</code> jusqu'à la position de <code class="inline">ak</code> <b>exclue</b>. Il renvoie l'itérateur où insérer. Le même code marche sur <code class="inline">vector</code> et <code class="inline">deque</code>, dont les itérateurs permettent <code class="inline">begin() + n</code> ; sur une <code class="inline">list</code>, il faudrait <code class="inline">std::advance</code> : la recherche reste en O(log n) comparaisons, mais le parcours de la liste coûte O(n) par recherche.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">l’insertion binaire bornée</span></div>
+<pre><span class="k">template</span> &lt;<span class="k">typename</span> C&gt;
+<span class="k">static</span> <span class="k">void</span> <span class="fn">insertBefore</span>(C &amp;chain, <span class="ty">std</span>::<span class="ty">size_t</span> posOfA, <span class="ty">int</span> b)
+{
+	<span class="k">typename</span> C::iterator end = chain.<span class="fn">begin</span>() + posOfA;               <span class="cm">// on cherche dans [begin, a_k) seulement</span>
+	<span class="k">typename</span> C::iterator where = <span class="ty">std</span>::<span class="ty">lower_bound</span>(chain.<span class="fn">begin</span>(), end, b);
+	chain.<span class="fn">insert</span>(where, b);
+}</pre>
+    </div>
+    <p class="body"><b>Compter les comparaisons.</b> Pour vérifier que ton implémentation est vraiment Ford-Johnson, compte tes comparaisons et compare le total à <code class="inline">F(n)</code> pour de petites suites : si tu dépasses, ton ordre ou tes bornes sont faux. <code class="inline">std::lower_bound</code> accepte une fonction de comparaison en dernier argument. Retire ce compteur du rendu final.</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">compter les comparaisons</span></div>
+<pre><span class="k">static</span> <span class="k">unsigned</span> <span class="k">long</span> g_cmp = <span class="nm">0</span>;                 <span class="cm">// compteur global, temporaire, pour tes tests</span>
+<span class="k">static</span> <span class="k">bool</span> <span class="fn">countLess</span>(<span class="ty">int</span> a, <span class="ty">int</span> b)
+{
+	++g_cmp;
+	<span class="k">return</span> a &lt; b;
+}
+<span class="cm">// std::lower_bound(first, last, value, countLess) : une comparaison comptée à chaque pas</span>
+<span class="cm">// (pense à compter aussi les comparaisons des paires)</span></pre>
+    </div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">4. Deux conteneurs, deux implémentations</h3>
+    <p class="body">Le sujet conseille d'écrire l'algorithme <b>pour chaque conteneur</b> plutôt qu'une fonction générique (p. 14). Avec <code class="inline">vector</code> et <code class="inline">deque</code>, le code sera très proche ; ce qui change, c'est le coût réel des opérations (<code class="inline">insert</code> au milieu décale des éléments dans les deux, mais pas de la même façon). Ta défense devra expliquer la différence de temps que tu observes. Le squelette :</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">ex02/PmergeMe.hpp · squelette</span></div>
+<pre><span class="op"># ifndef</span> PMERGEME_HPP
+<span class="op"># define</span> PMERGEME_HPP
+
+<span class="op"># include</span> <span class="st">&lt;vector&gt;</span>
+<span class="op"># include</span> <span class="st">&lt;deque&gt;</span>
+
+<span class="k">class</span> PmergeMe
+{
+<span class="k">public</span>:
+	<span class="fn">PmergeMe</span>();
+	<span class="fn">PmergeMe</span>(<span class="k">const</span> PmergeMe &amp;other);
+	PmergeMe &amp;<span class="k">operator</span>=(<span class="k">const</span> PmergeMe &amp;other);
+	~<span class="fn">PmergeMe</span>();
+
+	<span class="k">void</span>	<span class="fn">sortVector</span>(<span class="ty">std</span>::<span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; &amp;data);   <span class="cm">// Ford-Johnson sur un vector</span>
+	<span class="k">void</span>	<span class="fn">sortDeque</span>(<span class="ty">std</span>::<span class="ty">deque</span>&lt;<span class="ty">int</span>&gt; &amp;data);     <span class="cm">// Ford-Johnson sur un deque, écrit à part</span>
+
+<span class="k">private</span>:
+	<span class="cm">/* tes fonctions d'aide : paires, ordre de Jacobsthal, insertion bornée... */</span>
+};
+
+<span class="op"># endif</span></pre>
+    </div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Piège de conception.</b> La récursion trie les <code class="inline">a</code> en emportant leurs <code class="inline">b</code> : elle travaille donc sur des paires (ou des indices), pas sur des <code class="inline">int</code>. Une signature comme <code class="inline">sortVector(std::vector&lt;int&gt; &amp;)</code> ne suffit pas pour se rappeler elle-même : prévois une fonction d'aide récursive avec un autre type de paramètre.</p></div>
+
+    <h3 style="font-family:var(--display);font-weight:600;font-size:1.15rem;margin:28px 0 12px">5. Mesurer le temps</h3>
+    <p class="body">Le temps affiché doit couvrir « all your operations, both the sorting part and the data management part » (p. 15) : ne chronomètre pas que le tri ; inclus le remplissage du conteneur à partir des arguments. Deux outils, tous deux compilés en <code class="inline">-std=c++98</code> :</p>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">mesurer avec std::clock</span></div>
+<pre><span class="ty">std</span>::<span class="ty">clock_t</span> start = <span class="ty">std</span>::<span class="ty">clock</span>();
+<span class="cm">/* remplir le conteneur à partir des arguments, PUIS le trier */</span>
+<span class="ty">std</span>::<span class="ty">clock_t</span> end = <span class="ty">std</span>::<span class="ty">clock</span>();
+<span class="ty">double</span> us = static_cast&lt;<span class="ty">double</span>&gt;(end - start) * <span class="nm">1000000.0</span> / CLOCKS_PER_SEC;   <span class="cm">// CLOCKS_PER_SEC : ticks par seconde</span></pre>
+    </div>
+        <div class="editor">
+      <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="fname">la variante gettimeofday</span></div>
+<pre><span class="k">struct</span> timeval a, b;
+<span class="fn">gettimeofday</span>(&amp;a, <span class="k">NULL</span>);
+<span class="cm">/* remplir puis trier */</span>
+<span class="fn">gettimeofday</span>(&amp;b, <span class="k">NULL</span>);
+<span class="ty">double</span> us = (b.tv_sec - a.tv_sec) * <span class="nm">1000000.0</span> + (b.tv_usec - a.tv_usec);</pre>
+    </div>
+    <p class="body"><code class="inline">std::clock()</code> (<code class="inline">&lt;ctime&gt;</code>) mesure le <b>temps processeur</b> du programme, en ticks de <code class="inline">1 / CLOCKS_PER_SEC</code> seconde (1000000 avec clang sur macOS, d'où des microsecondes ; à vérifier chez toi). <code class="inline">gettimeofday</code> (<code class="inline">&lt;sys/time.h&gt;</code>) donne l'<b>heure réelle</b> en microsecondes, qui inclut le temps passé à attendre. Pour de petites suites, les durées sont de l'ordre de la microseconde (sur macOS, deux appels consécutifs à <code class="inline">gettimeofday</code> ont donné 0 µs d'écart, constaté) : un affichage en millisecondes montrerait 0 et ne permettrait pas de voir la différence entre les conteneurs. Pour l'affichage, <code class="inline">std::fixed</code> et <code class="inline">std::setprecision</code> (<code class="inline">&lt;iomanip&gt;</code>) donnent des valeurs comme <code class="inline">0.00031 us</code> : le format est libre (p. 14), la précision doit permettre de voir l'écart.</p>
+    <div class="callout"><span class="bulb">🧪</span><p><b>Ce que ton jeu d'essais devrait couvrir.</b> <code class="inline">./PmergeMe 3 5 9 7 4</code> ; un seul nombre ; deux nombres déjà triés, puis inversés ; une suite déjà triée, puis triée à l'envers ; des doublons (<code class="inline">5 3 5 1 3</code>) et un seul nombre répété ; <code class="inline">"-1" "2"</code> ; <code class="inline">0</code> ; <code class="inline">2147483647</code> et <code class="inline">2147483648</code> ; <code class="inline">abc</code> ; aucun argument ; <b>3000 nombres</b> avec <code class="inline">shuf</code> ou <code class="inline">jot</code> ; et, à la fin de chaque essai, une vérification que la suite affichée est triée (compare avec <code class="inline">sort -n</code>, ou boucle sur le résultat).</p></div>
+  </section>
+
+  <section id="steps">
+    <div class="sec-head reveal"><span class="sec-num">07</span><h2>Étape par <span class="accent">étape</span></h2></div>
+    <p class="body">Un ordre qui limite les allers-retours.</p>
+    <div class="steps">
+      <div class="step on"><span class="n">1</span><span class="txt"><b>Répartis les conteneurs.</b> Un tableau « ex00 : …, ex01 : …, ex02 : … et … » avant la première ligne de code. Tranche la question de <code class="inline">std::stack</code> et de son <code class="inline">deque</code> sous-jacent.</span></div>
+      <div class="step on"><span class="n">2</span><span class="txt"><b>Prépare le terrain.</b> Un dossier par exercice, un Makefile par programme (<code class="inline">c++</code>, <code class="inline">-Wall -Wextra -Werror -std=c++98</code>, règles <code class="inline">$(NAME)</code>, <code class="inline">all</code>, <code class="inline">clean</code>, <code class="inline">fclean</code>, <code class="inline">re</code>, sans relink), des classes en forme canonique, des en-têtes avec gardes.</span></div>
+      <div class="step on"><span class="n">3</span><span class="txt"><b>ex00, d'abord la base.</b> Charge le CSV dans la <code class="inline">map</code> et affiche-la. Puis une seule ligne de l'input : découpe, validation (date, valeur), recherche. Puis la boucle sur le fichier, qui continue après une ligne fausse. Teste l'exemple du sujet ligne par ligne.</span></div>
+      <div class="step on"><span class="n">4</span><span class="txt"><b>ex01, la pile avant les erreurs.</b> Fais marcher les trois premiers exemples du sujet, puis ajoute les erreurs une par une : jeton inconnu, opérandes manquants, valeurs restantes, division par zéro.</span></div>
+      <div class="step on"><span class="n">5</span><span class="txt"><b>ex02, un seul conteneur d'abord.</b> Écris Ford-Johnson sur le <code class="inline">vector</code> avec un compteur de comparaisons, et vérifie-le contre F(n) sur toutes les petites tailles (au moins jusqu'à 8 éléments) et sur des suites aléatoires. Vérifie aussi que la sortie est triée.</span></div>
+      <div class="step on"><span class="n">6</span><span class="txt"><b>Le second conteneur.</b> Réécris l'algorithme pour le <code class="inline">deque</code> (le sujet le conseille), toujours avec le compteur.</span></div>
+      <div class="step on"><span class="n">7</span><span class="txt"><b>Le chronométrage et l'affichage.</b> Les quatre lignes du sujet, le temps qui inclut le remplissage, le nom des conteneurs. Retire le compteur.</span></div>
+      <div class="step on"><span class="n">8</span><span class="txt"><b>Contrôle final.</b> 3000 nombres avec <code class="inline">shuf</code> ou <code class="inline">jot</code>, des doublons, les erreurs ; <code class="inline">make</code> deux fois (rien ne doit se recompiler) ; <code class="inline">leaks</code> ou <code class="inline">valgrind</code> ; les noms des fichiers et des dossiers (p. 16).</span></div>
+    </div>
+  </section>
+
+  <section id="pitfalls">
+    <div class="sec-head reveal"><span class="sec-num">08</span><h2>Pièges <span class="accent">classiques</span></h2></div>
+
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Prendre la date supérieure.</b> <code class="inline">lower_bound</code> renvoie la première clé <b>supérieure ou égale</b> : sans le recul d'un cran, tu utilises la date d'après, et le sujet dit explicitement « the lower date and not the upper one » (p. 10).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Reculer depuis <code class="inline">begin()</code>.</b> Pour une date antérieure à toute la base, <code class="inline">lower_bound</code> renvoie <code class="inline">begin()</code> et <code class="inline">--it</code> est un comportement indéfini. Teste <code class="inline">it == begin()</code> avant.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Lire le CSV sans sauter l'en-tête.</b> Si ton <code class="inline">data.csv</code> en a une, elle entre dans la <code class="inline">map</code> comme une fausse date (<code class="inline">date</code> se range après toutes les vraies). De même pour la ligne <code class="inline">date | value</code> de l'input : le sujet n'affiche rien pour elle (p. 10).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b><code class="inline">operator[]</code> pour chercher.</b> <code class="inline">m[date]</code> sur une clé absente <b>insère</b> une entrée (vérifié : la taille passe de 0 à 1). Utilise <code class="inline">find</code> ou <code class="inline">lower_bound</code>.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b><code class="inline">atof</code>, <code class="inline">stod</code>, et la conversion sans contrôle.</b> <code class="inline">atof</code> renvoie 0 sans signaler l'échec. <code class="inline">std::stod</code> est du C++11 : le sujet l'interdit (p. 3), même si clang avec libc++ le laisse compiler en <code class="inline">-std=c++98</code> (constaté ; g++ peut le refuser, à vérifier). <code class="inline">istringstream</code> et <code class="inline">strtod</code> s'arrêtent au premier caractère illisible et acceptent <code class="inline">1e3</code> ou <code class="inline">0x10</code> : vérifie le reste et le format.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Dépassement au parsing.</b> <code class="inline">2147483648</code> ne tient pas dans un <code class="inline">int</code>. En ex00, c'est une valeur trop grande (« too large a number ») : lis-la dans un <code class="inline">double</code>. En ex02, c'est une erreur : contrôle <code class="inline">errno</code> et la borne.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Les opérandes dans le mauvais ordre (ex01).</b> Le premier <code class="inline">top()</code> est l'opérande de droite. <code class="inline">7 2 -</code> doit donner 5, pas -5 ; <code class="inline">8 2 /</code> doit donner 4, pas 0. Les tests avec <code class="inline">+</code> et <code class="inline">*</code> ne le voient pas.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Division par zéro, pile vide, valeurs restantes.</b> <code class="inline">top()</code> sur une pile vide et la division d'un entier par zéro sont des comportements indéfinis : teste avant. Et à la fin, la pile doit contenir <b>exactement</b> une valeur : <code class="inline">1 2</code> est une erreur, pas « 2 ».</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Réutiliser un conteneur d'un exercice précédent.</b> « Once a container is used you cannot use it for the rest of the module » (p. 6). Cherche aussi les conteneurs cachés : le <code class="inline">deque</code> sous un <code class="inline">std::stack</code> par défaut, un <code class="inline">vector</code> pour stocker des jetons en ex01 alors qu'ex02 en a besoin.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Un ex02 qui n'est pas du Ford-Johnson.</b> Un tri fusion, un tri par insertion binaire sur toute la chaîne, ou une insertion des <code class="inline">b</code> dans l'ordre naturel trient correctement mais ne sont pas l'algorithme demandé (p. 13). Compte tes comparaisons : au-dessus de F(n), tu t'es trompé (par exemple 8 comparaisons pour 5 éléments avec l'ordre naturel).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Ne chronométrer que le tri.</b> Le sujet veut le temps de toutes les opérations, tri et gestion des données (p. 15). Et une précision trop faible affiche <code class="inline">0 us</code> pour les petites suites.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Perdre les doublons.</b> Un <code class="inline">std::set</code>, ou une conversion qui dédoublonne, change la longueur de la suite. Les doublons sont explicitement exigés (p. 13). Dans Ford-Johnson, ils ne posent aucun problème si tes comparaisons sont cohérentes (toutes strictes, par exemple).</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Ne tester que de petites suites.</b> Le sujet veut 3000 entiers au moins (p. 13) : teste-les, avec des doublons, et vérifie à chaque fois que la suite finale est triée. Une erreur d'indice dans la chaîne n'apparaît parfois qu'à partir d'une certaine taille, quand un nouveau groupe de Jacobsthal commence.</p></div>
+    <div class="callout warn"><span class="bulb">⚠️</span><p><b>Les détails de compilation.</b> <code class="inline">&gt;&gt;</code> collé dans un template (<code class="inline">std::vector&lt;std::vector&lt;int&gt;&gt;</code>) ne compile pas en C++98 ; <code class="inline">list.begin() + n</code> non plus ; un en-tête sans garde d'inclusion vaut 0 (p. 4) ; un Makefile qui relink ne respecte pas le sujet (p. 6).</p></div>
+  </section>
+
+  <section id="how">
+    <div class="sec-head reveal"><span class="sec-num">09</span><h2>Comment <span class="accent">s'y prendre</span></h2></div>
+    <div class="how"><p class="body">Décide d'abord quel conteneur va où, puis écris les trois Makefile. Pour ex00, charge la base et affiche-la, puis traite une seule ligne ; teste l'exemple du sujet, une date avant la première, une année bissextile, une ligne sans « | », une valeur négative, 1000, 1000.5, une ligne vide et un fichier absent. Pour ex01, valide les exemples du sujet, puis les erreurs : pile vide, valeur restante, division par zéro, « 10 », jeton inconnu, expression vide. Pour ex02, fais marcher l'algorithme sur un conteneur avec un compteur de comparaisons, compare-le à F(n) sur toutes les petites tailles, puis ajoute le second conteneur et le chronométrage. Termine avec 3000 nombres, des doublons, un seul nombre, une suite déjà triée, et vérifie que la sortie est triée. Lance make deux fois : rien ne doit se recompiler.</p></div>
+  </section>
+
+  <section id="recap">
+    <div class="cheat">
+      <h2>📌 À retenir (défense d'éval)</h2>
+      <ul>
+        <li><span class="chk">✓</span><div><b>Les règles du module.</b> Conteneurs standard obligatoires, un conteneur utilisé n'est plus utilisable après, au moins un par exercice et deux pour ex02 (p. 6). Sois prêt à dire quel conteneur sert où, et à discuter le <code class="inline">deque</code> sous-jacent de <code class="inline">std::stack</code>.</div></li>
+        <li><span class="chk">✓</span><div><b>Pourquoi une <code class="inline">std::map</code> en ex00 ?</b> Clés triées, et <code class="inline">lower_bound</code> en O(log n) donne la première clé ≥ la date : on recule d'un cran pour la date <b>inférieure</b> (p. 10), sauf si la clé est égale ; à <code class="inline">begin()</code>, il n'y a pas de date inférieure.</div></li>
+        <li><span class="chk">✓</span><div><b>Parsing.</b> Pas de C++11 (<code class="inline">stod</code>) : <code class="inline">istringstream</code> ou <code class="inline">strtod</code>, en vérifiant le reste, le format et les dépassements ; une date valide inclut les années bissextiles.</div></li>
+        <li><span class="chk">✓</span><div><b>Pourquoi une pile en ex01 ?</b> Les opérandes attendent leur opérateur, le dernier arrivé est le premier utilisé. On dépile <code class="inline">b</code> (droite) puis <code class="inline">a</code> (gauche) et on empile <code class="inline">a op b</code> ; à la fin, une seule valeur reste. Erreurs sur <code class="inline">std::cerr</code> (p. 11).</div></li>
+        <li><span class="chk">✓</span><div><b>Division entière.</b> <code class="inline">/</code> tronque ; le sens d'arrondi d'un résultat négatif était défini par l'implémentation en C++98 ; diviser par zéro est indéfini : on le teste.</div></li>
+        <li><span class="chk">✓</span><div><b>Ford-Johnson en cinq phrases.</b> Paires et comparaison ; tri récursif des plus grands ; chaîne <code class="inline">b1 a1 a2 …</code> ; insertion des autres <code class="inline">b</code> dans l'ordre de Jacobsthal (<code class="inline">b3 b2 b5 b4 b11 … b6 …</code>) par recherche binaire <b>avant</b> leur <code class="inline">a</code> ; le straggler s'insère dans la chaîne entière, à sa place dans l'ordre.</div></li>
+        <li><span class="chk">✓</span><div><b>Pourquoi l'ordre de Jacobsthal ?</b> Chaque recherche porte sur au plus 2ᵏ − 1 éléments et coûte au plus k comparaisons : aucune plage n'est gaspillée. Pire cas <code class="inline">F(n)</code> : 0, 1, 3, 5, 7, 10, 13, 16, 19, 22, 26, 30 pour n = 1 à 12, 66 pour n = 21.</div></li>
+        <li><span class="chk">✓</span><div><b>Deux conteneurs, deux temps.</b> Même algorithme, coût différent des opérations (<code class="inline">insert</code> au milieu, accès). Le temps inclut le tri <b>et</b> la gestion des données (p. 15) ; <code class="inline">std::clock()</code> mesure le temps processeur, <code class="inline">gettimeofday</code> le temps réel.</div></li>
+        <li><span class="chk">✓</span><div><b>Doublons et validité.</b> Les doublons sont acceptés (p. 13) et ne cassent rien avec des comparaisons strictes et cohérentes ; <code class="inline">-1</code> est une erreur ; décide du statut de <code class="inline">0</code> et justifie-le.</div></li>
+        <li><span class="chk">✓</span><div><b>Hygiène.</b> <code class="inline">c++ -Wall -Wextra -Werror -std=c++98</code>, forme canonique, gardes d'inclusion, pas de <code class="inline">using namespace</code>, Makefile sans relink. Une petite modification peut être demandée en défense (p. 16).</div></li>
+      </ul>
+    </div>
+  </section>
+
+</div>
